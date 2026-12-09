@@ -467,6 +467,199 @@ def dinh_gia(ctx):
             c.chart(fig, d, ten=f"{ma} {c.toggle['Chỉ tiêu']}")
 
 
+# ================================================================== CO TUC
+# 09/12/2026: ty suat co tuc (dividend yield) TTM lich su - VNDirect DIVIDEND_YIELD (so thap phan, co tuc tien 12T / von hoa)
+# o 3 cap: ro chi so (valuation-wide), nganh ICB (sectors-wide), tung ma (stock_val). Live: yield ty le NGHICH voi gia -> chia he so von hoa.
+CT_PERIODS = ["1Y", "3Y", "5Y", "All"]
+
+
+def _inv(r):
+    return 1.0 / r if r is not None and pd.notna(r) and r else np.nan
+
+
+def _dy_pct(df: pd.DataFrame) -> pd.DataFrame:
+    """Thap phan -> %; bo dong T7/CN (VNDirect chup cuoi quy vao ngay nghi, vd 31/12/2023 VNM 5,7% giua chuoi 2,1% -> gai/dut net)."""
+    return df[df.index.dayofweek < 5].astype(float) * 100
+
+
+def _ngay_gd(df: pd.DataFrame, col="date") -> pd.DataFrame:
+    return df[pd.to_datetime(df[col]).dt.dayofweek < 5] if len(df) else df
+
+
+def _thong_ke(s: pd.Series) -> str:
+    s = s.dropna()
+    if s.empty:
+        return ""
+    v = s.iloc[-1]
+    pv = (s <= v).mean() * 100
+    return (f"{s.name}: hiện tại {ui.fmt_vn(v, 2)}% · TB {ui.fmt_vn(s.mean(), 2)}% · σ {ui.fmt_vn(s.std(), 2)} · "
+            f"thấp {ui.fmt_vn(s.min(), 2)} / cao {ui.fmt_vn(s.max(), 2)} · phân vị {ui.fmt_vn(pv, 0)}% trong kỳ")
+
+
+def _nam(p: pd.DataFrame, c) -> pd.DataFrame:
+    """Binh quan theo nam DU NAM (tu 01/01 cua nam dau khung), moc = 31/12 (chuan cuoi ky cua app -> nhan truc '2026')."""
+    d = c.cut(p, keep_history=True)
+    d = d[d.index.year >= c.d0.year]
+    y = d.groupby(d.index.year).mean()
+    y.index = pd.DatetimeIndex([pd.Timestamp(int(i), 12, 31) for i in y.index], name="Năm")
+    return y.round(2)
+
+
+def _nam_chart(c, p, ten):
+    y = _nam(p, c)
+    nam_nay = pd.Timestamp.now().year
+    c.chart(ui.fig_group_bars(y, list(y.columns), unit="%", hover_nd=2), y, ten=ten, df_export=y,
+            note_text=f"Bình quân các phiên trong năm · {nam_nay} = từ đầu năm tới nay" if len(y) and y.index.max().year == nam_nay else None)
+
+
+def _sigma(fig, s0: pd.Series, ten=""):
+    s0 = s0.dropna()
+    if fig is None or s0.empty:
+        return
+    mu, sd = s0.mean(), s0.std()
+    ui.add_hline(fig, mu, f"TB {ten}{ui.fmt_vn(mu, 2)}%", color=ui.TOK["gray"])
+    if pd.notna(sd):
+        ui.add_hline(fig, mu + sd, f"+1σ {ui.fmt_vn(mu + sd, 2)}", color=ui.TOK["gray_light"], dash="dot")
+        if mu - sd > 0:
+            ui.add_hline(fig, mu - sd, f"−1σ {ui.fmt_vn(mu - sd, 2)}", color=ui.TOK["gray_light"], dash="dot")
+
+
+def co_tuc(ctx):
+    vw = _ngay_gd(dl.load("valuation_wide"))
+    ui.h2("Chỉ số")
+    if not vw.empty:
+        k = []
+        for code in RO:
+            s = vw[vw.code == code].set_index("date").sort_index().div_yield.dropna() * 100
+            if s.empty:
+                continue
+            v, mu5 = s.iloc[-1], s[s.index >= s.index.max() - pd.DateOffset(years=5)].mean()
+            k.append((f"Tỷ suất cổ tức {RO[code]} · {s.index[-1]:%d/%m}", f"{ui.fmt_vn(v, 2)}%",
+                      f"{ui.fmt_vn(v - mu5, 2, dau=True)} đpt vs TB 5 năm ({ui.fmt_vn(mu5, 2)}%)", 1 if v >= mu5 else -1))
+        ui.kpi_strip(k)
+
+    with ui.card("Tỷ suất cổ tức TTM theo rổ", "%", help="Cổ tức tiền 12 tháng gần nhất ÷ vốn hoá (VNDirect DIVIDEND_YIELD, valuation-wide), "
+                 "từ 12/2017. Nét đứt = bình quân ±1σ của rổ đầu tiên trong kỳ. 'Bình quân năm' = trung bình các phiên trong năm.",
+                 key="dy_ro", chips=list(RO), chip_default=["VNINDEX", "VN30"], chip_multi=True, chip_fmt=RO.get,
+                 toggles={"Dạng": ["Theo ngày", "Bình quân năm"]}, periods=CT_PERIODS, default="5Y") as c:
+        p = vw[vw.code.isin(c.chip)].pivot_table(index="date", columns="code", values="div_yield", aggfunc="last")
+        p = p[[k for k in c.chip if k in p.columns]]
+        ratio = {RO[k]: _inv(rt.ratio_for_index(k)) for k in p.columns}
+        p.columns = [RO[x] for x in p.columns]
+        p.index.name = "Ngày"
+        p = rt.with_live(_dy_pct(p), "valuation", ratio_by_col=ratio)
+        d = c.cut(p)
+        if c.toggle["Dạng"] == "Bình quân năm":
+            _nam_chart(c, p, "Ty suat co tuc binh quan nam")
+        else:
+            fig = ui.fig_line(d, "%", hover_nd=2)
+            if len(d.columns):
+                _sigma(fig, d.iloc[:, 0], f"{d.columns[0]} ")
+            c.chart(fig, d.round(3), ten="Ty suat co tuc theo ro", note_text=_thong_ke(d.iloc[:, 0]) if len(d.columns) else None)
+
+    with ui.card("Tỷ suất cổ tức so với lợi suất TPCP 10 năm", "%", help="Tỷ suất cổ tức TTM, lợi suất lợi nhuận (1 ÷ P/E) của rổ và lợi suất "
+                 "spot TPCP 10 năm (đường cong tpcp_curve, có từ 07/2023). Chênh lệch = cổ tức − TPCP: càng âm, cổ phiếu càng kém hấp dẫn "
+                 "về dòng tiền so với trái phiếu.", key="dy_tpcp", chips=list(RO), chip_default="VNINDEX", chip_fmt=RO.get,
+                 toggles={"Hiển thị": ["Mức lợi suất", "Chênh lệch"]}, periods=CT_PERIODS, default="3Y") as c:
+        s = vw[vw.code == c.chip].set_index("date").sort_index()
+        d = pd.DataFrame({"Tỷ suất cổ tức": s.div_yield * 100, "Lợi suất lợi nhuận (1/PE)": 100 / s.pe})
+        tp = dx.tpcp_series((10,))
+        if not tp.empty:
+            d = d.join(tp.iloc[:, 0].rename("TPCP 10 năm"), how="outer")
+            d["TPCP 10 năm"] = d["TPCP 10 năm"].ffill(limit=5)
+        d = d.dropna(subset=["Tỷ suất cổ tức"])
+        d.index.name = "Ngày"
+        d = c.cut(d)
+        if "TPCP 10 năm" not in d or d["TPCP 10 năm"].dropna().empty:
+            c.empty(note_text="Chưa có lợi suất TPCP 10 năm trong khoảng này (đường cong TPCP có từ 07/2023)")
+        elif c.toggle["Hiển thị"] == "Chênh lệch":
+            e = pd.DataFrame({"Cổ tức − TPCP 10N": d["Tỷ suất cổ tức"] - d["TPCP 10 năm"],
+                              "Lợi suất LN − TPCP 10N": d["Lợi suất lợi nhuận (1/PE)"] - d["TPCP 10 năm"]}).dropna(how="all")
+            e.index.name = "Ngày"
+            fig = ui.fig_line(e, "điểm %", hover_nd=2, colors={"Lợi suất LN − TPCP 10N": ui.TOK["brown"]})
+            if fig is not None:
+                ui.add_hline(fig, 0, None, color=ui.TOK["rule"], dash="solid")
+            e2 = e.dropna()
+            lv = e2.iloc[-1] if len(e2) else None
+            c.chart(fig, e.round(3), ten=f"Chenh lech co tuc TPCP {c.chip}",
+                    note_text=(f"Mới nhất {e2.index[-1]:%d/%m/%Y}: cổ tức − TPCP {ui.fmt_vn(lv.iloc[0], 2)} đpt · "
+                               f"lợi suất LN − TPCP {ui.fmt_vn(lv.iloc[1], 2)} đpt "
+                               f"(TB kỳ {ui.fmt_vn(e.iloc[:, 0].mean(), 2)} / {ui.fmt_vn(e.iloc[:, 1].mean(), 2)})") if lv is not None else None)
+        else:
+            fig = ui.fig_line(d, "%", hover_nd=2, dash={"Lợi suất lợi nhuận (1/PE)": "dot"},
+                              colors={"TPCP 10 năm": ui.TOK["ink2"], "Lợi suất lợi nhuận (1/PE)": ui.TOK["brown"]})
+            c.chart(fig, d.round(3), ten=f"Co tuc vs TPCP 10N {c.chip}")
+
+    ui.h2("Ngành")
+    sw = _ngay_gd(dl.load("sectors_wide"))
+    with ui.card("Tỷ suất cổ tức theo ngành — hiện tại so với lịch sử", "%", help="Mỗi ngành ICB (VNDirect sectors-wide, gộp 3 sàn): tỷ suất "
+                 "cổ tức TTM phiên mới nhất so với bình quân 5 năm của chính ngành. Ngành nhỏ (vd Truyền thông) có thể nhảy rất mạnh vì vài "
+                 "mã trả cổ tức lớn.", key="dy_nganh_snap", controls=False,
+                 toggles={"Cấp ICB": ["Cấp 2", "Cấp 3"], "Hiển thị": ["Hiện tại", "So với TB 5 năm"]}) as c:
+        cap = int(c.toggle["Cấp ICB"][-1])
+        s = sw[sw.cap_icb == cap].dropna(subset=["div_yield"]).sort_values("date")
+        dmax = s.date.max()
+        h = s[s.date >= dmax - pd.DateOffset(years=5)]
+        g = h.groupby("ten_nganh").div_yield
+        t = pd.DataFrame({"Hiện tại": s.groupby("ten_nganh").div_yield.last() * 100,
+                          "TB 5 năm": g.mean() * 100, "Thấp 5 năm": g.min() * 100, "Cao 5 năm": g.max() * 100})
+        t["Chênh lệch (đpt)"] = t["Hiện tại"] - t["TB 5 năm"]
+        t["Phân vị 5 năm (%)"] = g.agg(lambda x: (x <= x.iloc[-1]).mean() * 100)
+        t.index.name = "Ngành"
+        t = t.round(2)
+        if c.toggle["Hiển thị"] == "Hiện tại":
+            fig = ui.fig_hbar(t["Hiện tại"].sort_values(ascending=False), "%", sign=False, nd=2)
+        else:
+            fig = ui.fig_hbar(t["Chênh lệch (đpt)"].sort_values(ascending=False), "điểm % so với TB 5 năm", nd=2)
+        c.chart(fig, t.sort_values("Hiện tại", ascending=False), last=dmax, ten=f"Ty suat co tuc nganh cap {cap}")
+
+    with ui.card("Lịch sử tỷ suất cổ tức theo ngành", "%", help="Tỷ suất cổ tức TTM theo ngày của các ngành ICB cấp 2 đã chọn (VNDirect sectors-wide).",
+                 key="dy_nganh", toggles={"Dạng": ["Theo ngày", "Bình quân năm"]}, periods=CT_PERIODS, default="5Y") as c:
+        ds = sorted(sw[sw.cap_icb == 2].ten_nganh.dropna().unique())
+        chon = st.multiselect("Ngành", ds, default=[x for x in ("Ngân hàng", "Tiện ích (Điện, Nước, Khí đốt)", "Thực phẩm & Đồ uống",
+                                                                  "Bất động sản") if x in ds], key="dy_ng_pick")
+        p = sw[(sw.cap_icb == 2) & sw.ten_nganh.isin(chon or ds[:4])].pivot_table(index="date", columns="ten_nganh",
+                                                                                   values="div_yield", aggfunc="last")
+        p.index.name = "Ngày"
+        p = rt.with_live(_dy_pct(p), "valuation", ratio_by_col={g: _inv(rt.ratio_for_sector(g)) for g in p.columns})
+        d = c.cut(p)
+        if c.toggle["Dạng"] == "Bình quân năm":
+            _nam_chart(c, p, "Ty suat co tuc nganh binh quan nam")
+        else:
+            c.chart(ui.fig_line(d, "%", hover_nd=2), d.round(3), ten="Ty suat co tuc theo nganh")
+
+    ui.h2("Cổ phiếu")
+    with ui.card("Tỷ suất cổ tức cổ phiếu", "%", help="Tỷ suất cổ tức TTM theo ngày của từng mã (stocks-wide; mã chưa có thì kéo VNDirect, "
+                 "~15 s lần đầu/mã). Chọn tối đa 6 mã để so sánh; 1 mã thì có thêm đường TB ±1σ.", key="dy_ma",
+                 toggles={"Dạng": ["Theo ngày", "Bình quân năm"]}, periods=CT_PERIODS, default="5Y") as c:
+        ds = sorted(dl.meta().index)
+        if "dy_ma_pick" not in st.session_state:
+            st.session_state["dy_ma_pick"] = [m for m in ("VNM", "FPT", "REE") if m in ds]
+        mas = st.multiselect("Mã cổ phiếu", ds, key="dy_ma_pick", max_selections=6)
+        cols, ratio = {}, {}
+        for ma in mas:
+            s = dl.stock_val(ma)
+            if not s.empty and "div_yield" in s and s["div_yield"].notna().any():
+                cols[ma] = s["div_yield"]
+                ratio[ma] = _inv(rt.ratio_for_stock(ma))
+        if not cols:
+            c.empty(note_text="Chọn ít nhất 1 mã có dữ liệu tỷ suất cổ tức")
+        else:
+            p = pd.DataFrame(cols).sort_index()
+            p.index.name = "Ngày"
+            p = rt.with_live(_dy_pct(p), "valuation", ratio_by_col=ratio)
+            d = c.cut(p)
+            if c.toggle["Dạng"] == "Bình quân năm":
+                _nam_chart(c, p, "Ty suat co tuc ma binh quan nam")
+            else:
+                fig = ui.fig_line(d, "%", hover_nd=2)
+                if len(d.columns) == 1:
+                    _sigma(fig, d.iloc[:, 0])
+                note = " · ".join(f"{k} {ui.fmt_vn(v, 2)}%" for k, v in d.ffill().iloc[-1].items()) if len(d) else None
+                c.chart(fig, d.round(3), ten="Ty suat co tuc co phieu",
+                        note_text=_thong_ke(d.iloc[:, 0]) if len(d.columns) == 1 else note)
+
+
 # ================================================================ NHA DAU TU
 def nha_dau_tu(ctx):
     ui.h2("Tài khoản giao dịch")

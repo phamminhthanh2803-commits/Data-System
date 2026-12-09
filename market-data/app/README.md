@@ -37,6 +37,7 @@ có thì mỗi thẻ thêm nút **⧉ Ảnh**.
 | **Thị trường chứng khoán** | Chứng khoán Việt Nam | **Hiệu suất**: nến/đường 6 chỉ số + KL · rebase 100 · độ rộng dưới MA · hiệu suất ngành rebase · thay đổi vốn hoá ngành 1D…5Y · bảng hiệu suất cổ phiếu trong ngành · nến từng mã |
 | | | **Dòng tiền**: GTGD + MA20/50 · GTGD theo nhà đầu tư (giá trị/tỷ trọng, phiên/tuần/tháng) · bình quân tháng · tự doanh ròng + luỹ kế · khối ngoại ròng + luỹ kế · treemap tự doanh / khối ngoại · KN & TD theo ngành · theo mã · **Giao dịch nội bộ** (CafeF: toàn thị trường / theo mã) · *(chưa có: dòng tiền chủ động, ETF)* |
 | | | **Định giá**: P/E, P/B theo rổ · có/không Vingroup · ngũ phân vị P/E, P/B (theo ngành ICB cấp 3) · P/E ngành ICB · P/E-P/B từng mã |
+| | | **Cổ tức** (09/12/2026): tỷ suất cổ tức TTM lịch sử từ 12/2017 — KPI 4 rổ vs TB 5 năm · theo rổ (TB ±1σ, bình quân năm) · so với TPCP 10 năm (mức + chênh lệch, kèm lợi suất LN 1/PE) · ngành ICB cấp 2/3 hiện tại vs TB 5 năm (phân vị) · lịch sử theo ngành · so sánh tối đa 6 mã. Nguồn VNDirect `DIVIDEND_YIELD` (valuation/sectors/stocks-wide); bỏ dòng T7/CN (chụp cuối quý). Code `pages_ck.co_tuc` |
 | | | **Nhà đầu tư**: TK mở mới ròng VSDC · số dư TK · *(chưa có: margin ×3)* |
 | | Chứng khoán thế giới | Chỉ số (rebase + bảng 1D…5Y) · Thanh khoản USD · Khối ngoại 7 thị trường · Định giá 12 thị trường |
 | | Trái phiếu | Phát hành (app vs VBMA, theo quý, đáo hạn, top hệ sinh thái/CTCK, chi tiết) · Cơ cấu & lãi suất · Giá & đường cong lợi suất (bond-pivot `yield_curve.py`) |

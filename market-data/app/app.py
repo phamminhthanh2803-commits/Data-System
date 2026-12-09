@@ -52,7 +52,7 @@ NAV = {
     }),
     "ttck": ("Thị trường chứng khoán", {
         "vn": ("Chứng khoán Việt Nam", {"hieu-suat": "Hiệu suất", "dong-tien": "Dòng tiền",
-                                        "dinh-gia": "Định giá", "nha-dau-tu": "Nhà đầu tư"}),
+                                        "dinh-gia": "Định giá", "co-tuc": "Cổ tức", "nha-dau-tu": "Nhà đầu tư"}),
         "the-gioi": ("Chứng khoán thế giới", {"chi-so": "Chỉ số", "thanh-khoan": "Thanh khoản",
                                                "khoi-ngoai": "Khối ngoại", "dinh-gia": "Định giá"}),
         "trai-phieu": ("Trái phiếu", {"phat-hanh": "Phát hành", "co-cau": "Cơ cấu & lãi suất",
@@ -184,7 +184,7 @@ with st.container(border=True, key="khung_noi_dung"):
         elif SEC == "ttck":
             if SUB == "vn":
                 import pages_ck as pc
-                {"hieu-suat": pc.hieu_suat, "dong-tien": pc.dong_tien, "dinh-gia": pc.dinh_gia,
+                {"hieu-suat": pc.hieu_suat, "dong-tien": pc.dong_tien, "dinh-gia": pc.dinh_gia, "co-tuc": pc.co_tuc,
                  "nha-dau-tu": pc.nha_dau_tu}[NAVK](ctx)
             elif SUB == "the-gioi":
                 import pages_khac as pk

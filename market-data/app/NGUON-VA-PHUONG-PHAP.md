@@ -48,6 +48,9 @@ Trạng thái: `status-AM.txt` / `status-PM.txt` và thư mục `logs\` trong `D
 | Số CP lưu hành (`shares-master.csv`) | VNDirect: MARKETCAP ÷ giá chưa điều chỉnh | Panel ngày × mã, ffill 15 phiên |
 | Định giá 12 thị trường khu vực (`valuation-region-wide.csv`) | **TradingView screener** `scanner.tradingview.com/<market>/scan`, SET, SSE, Tencent, TWSE, JPX, IDX, Bursa, **MSCI factsheet** (P/E forward) | P/E = Σmcap / ΣLN (gồm cả mã lỗ), bỏ cổ phiếu ưu đãi. Hàn/HK chưa có P/E từ nguồn chính thức, dùng TradingView thay |
 
+
+**Tỷ suất cổ tức (trang Chứng khoán VN › Cổ tức, 09/12/2026):** VNDirect `DIVIDEND_YIELD` = cổ tức TIỀN 12 tháng gần nhất ÷ vốn hoá, có từ 12/2017 ở 3 cấp (rổ, ngành ICB, từng mã). App bỏ các dòng thứ 7/CN: đó là bản chụp cuối quý VNDirect ghi vào ngày nghỉ, giá trị lệch hẳn phiên xung quanh (vd VNM 31/12/2023: 5,7% giữa chuỗi 2,1%). Live: tỷ suất tỷ lệ NGHỊCH với giá → chia cho hệ số vốn hoá hôm nay. Chênh lệch với TPCP 10 năm dùng spot `tpcp_curve` (từ 07/2023). Lưu ý dữ liệu nguồn: 30/10/2026 cổ tức TTM VN-Index nhảy +45% (ngân hàng +17,6 nghìn tỷ, BĐS +25 nghìn tỷ) → tỷ suất 1,48% → 2,09%; đây là số VNDirect, không phải lỗi app.
+
 ### 2.3 Dòng tiền
 
 | Dữ liệu | Nguồn | Ghi chú |

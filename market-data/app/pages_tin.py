@@ -541,26 +541,34 @@ def watchlist(ctx):
         ui.card_empty("Tin khớp watchlist", "", loi or "Watchlist rỗng / chưa có kho tin", key="wl_tin_trong")
         return
     t, _, _ = _news(max(dl._raw_mt(p), dl._raw_mt(pt)))
-    m = na.khop(t, wl_loc)
+    m = na.them_ly_do(na.khop(t, wl_loc))
+    co_ban = st.toggle("Chỉ tin cơ bản doanh nghiệp", True, key="wl_co_ban",
+                       help="Bật = đúng các tin được báo email / thông báo. Tắt = xem thêm tin bị loại (diễn biến thị trường, giá cổ "
+                            "phiếu, khối ngoại / tự doanh / ETF, trích nhận định của CTCK, quảng bá) kèm lý do loại.")
     sent = na.doc_sent("email")
     mas = [x["ma"] for x in wl_loc]
     with ui.card("Tin khớp " + (", ".join(tim) if tim else "watchlist"), "kho tin của app (giữ 90 ngày)",
-                 help="Cùng luật lọc với bộ cảnh báo: mã do bộ phân loại news-rss gắn + tên gọi thêm. 🔔 = tin đã gửi email.",
+                 help="Cùng luật lọc với bộ cảnh báo: mã do bộ phân loại news-rss gắn + tên gọi thêm, chỉ giữ tin cơ bản doanh nghiệp. 🔔 = tin đã gửi email.",
                  key="wl_tin", periods=["1D", "3D", "1W", "1M", "3M", "All"], default="1W", end=today,
                  chips=None if tim else mas, chip_multi=True, chip_default=mas, chip_label="Mã") as c:
         chon = set() if tim else set(c.chip or [])
         x = m[(m["ngay_gio"] >= pd.Timestamp(c.d0)) & (m["ngay_gio"] < pd.Timestamp(c.d1) + pd.Timedelta(days=1))]
         x = x[x["ma_wl"].str.split("|").map(lambda v: bool(set(v) & chon))] if chon else x
         x = x.sort_values("ngay_gio", ascending=False).drop_duplicates("nhom_trung", keep="first")
+        n_loai = int((x["ly_do_loai"] != "").sum())
+        if co_ban:
+            x = x[x["ly_do_loai"] == ""]
         if x.empty:
-            c.empty("Không có tin về các mã đã chọn trong khung thời gian")
+            c.empty("Không có tin về các mã đã chọn trong khung thời gian"
+                    + (f" (đang ẩn {n_loai} tin thị trường / giao dịch / quảng bá)" if co_ban and n_loai else ""))
         else:
-            x = x.assign(tieu_de=[("🔔 " if (i in sent or f"g:{g}" in sent) else "") + str(td)
-                                  for i, g, td in zip(x["id"], x["nhom_trung"], x["tieu_de"])])
+            x = x.assign(tieu_de=[("🔔 " if (i in sent or f"g:{g}" in sent) else "") + (f"[{ld}] " if ld else "") + str(td)
+                                  for i, g, ld, td in zip(x["id"], x["nhom_trung"], x["ly_do_loai"], x["tieu_de"])])
             c.markdown(_html(x, TAT_CA))
             c.export(_export(x).assign(**{"Mã watchlist": x["ma_wl"].str.replace("|", ", ").to_numpy()}), ten="Tin watchlist")
             with c._foot:
                 st.markdown(f'<div class="gn-note">{len(x)} tin · {x["nguon"].nunique()} báo · {c.d0:%d/%m/%Y} – {c.d1:%d/%m/%Y}'
+                            f'{(" · ẩn " if co_ban else " · gồm ") + str(n_loai) + " tin thị trường / giao dịch / quảng bá" if n_loai else ""}'
                             f'{" · lần kéo vừa rồi lỗi: " + html.escape(loi) if loi else ""}</div>', unsafe_allow_html=True)
 
     # ---- (e) LICH SU DA BAO

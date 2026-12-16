@@ -59,8 +59,8 @@ KHÔNG chia tiểu mục theo từng mã. Gom khối (A) theo loại sự kiện
 (gợi ý loại: Kết quả kinh doanh · Cổ tức, phát hành & tăng vốn · Dự án, đầu tư & hợp đồng · M&A, cổ đông & giao dịch nội bộ ·
 Pháp lý & quản trị · Nhận định, khuyến nghị · Khác). Mỗi gạch đầu dòng mở đầu bằng mã in đậm (vd **HPG**, nhiều mã cách dấu
 phẩy) — gồm mã theo dõi và các "DN khác được nhắc" có vai trò thật trong sự kiện (đối tác, bên mua/bán, nhà thầu, chủ đầu tư),
-không gắn DN chỉ được nhắc thoáng qua —, nêu sự kiện + số liệu chính + đánh giá ngắn (tích cực / tiêu cực / trung tính) và số tin nguồn. Tin chỉ nhắc mã thoáng
-qua (bài tổng hợp thị trường) thì gộp 1 dòng ở "Khác" hoặc bỏ. Kết mục bằng "**Cần theo dõi:**" (sự kiện doanh nghiệp sắp tới)."""
+không gắn DN chỉ được nhắc thoáng qua —, nêu sự kiện + số liệu chính + đánh giá ngắn (tích cực / tiêu cực / trung tính) và số tin nguồn. CHỈ viết tin liên quan cơ bản
+doanh nghiệp: BỎ tin diễn biến thị trường, giá cổ phiếu, khối ngoại / tự doanh, ETF, quảng bá và tin chỉ nhắc mã thoáng qua. Kết mục bằng "**Cần theo dõi:**" (sự kiện doanh nghiệp sắp tới)."""
 
 
 def _he_so(tu, den) -> float:
@@ -146,6 +146,8 @@ def _bai_khung(tu, den, kho=None, tim=None, vimo=True, dn=True) -> tuple[list[di
     t = t[(t["ngay_gio"] >= tu) & (t["ngay_gio"] < den)]
     hs = _he_so(tu, den)
     m = na.khop(t, wl) if dn and len(t) and wl else t.iloc[0:0]
+    if not tim:                                              # 16/12: bo tin dien bien thi truong / gia / quang ba (tim rieng thi giu du)
+        m = na.loc_co_ban(m)
     if not m.empty:
         m = m.sort_values("ngay_gio").drop_duplicates("nhom_trung", keep="first")
         if len(m) > MAX_BAI * hs:

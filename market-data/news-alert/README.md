@@ -29,6 +29,13 @@ App › Tin tức › **Watchlist** → bảng *Danh sách theo dõi* → 💾 L
 Cột `ma` (mã CK; bộ phân loại news-rss tự nhận cả tên DN theo `news-rss\config\alias_ma.csv`), `ten_goi_them` (tên khác, cách `;`).
 Dòng lệnh: `python news_alert.py them VCB MWG` · `xoa HPG` · `ds`.
 
+## Chỉ báo tin cơ bản doanh nghiệp (16/12/2026)
+Email, toast và mục Tin doanh nghiệp của bản tóm tắt bỏ 4 nhóm (xét theo tiêu đề, `loc_co_ban` trong `news_alert.py`):
+diễn biến thị trường / giao dịch (VN-Index, khối ngoại, tự doanh, ETF...) · giá cổ phiếu / định giá · bài chỉ trích nhận định của
+CTCK (mã MBS, VCI... bị gắn vì là nguồn) · quảng bá / ưu đãi / lãi suất tiết kiệm. Tiêu đề có sự kiện (lợi nhuận, cổ tức, trái phiếu,
+dự án, M&A, cổ đông lớn...) được giữ trừ khi là bài diễn biến thị trường. Từ khoá: `SU_KIEN`, `THI_TRUONG`, `GIA_CP`, `QUANG_BA`,
+`NHAN_DINH`. Xem tin bị loại + lý do: app › Watchlist › tắt *Chỉ tin cơ bản doanh nghiệp*. Tắt hẳn: `"chi_tin_co_ban": false`.
+
 ## config.json
 `email_bat`, `email_gui_den`, `smtp_user` (Gmail SMTP 465) · `gio_bat_dau`/`gio_ket_thuc` (ngoài khung → giữ tin, báo lần sau) ·
 `chi_bao_tin_moi_trong_gio` (12) · `tom_tat_email_gio` (17; bỏ trống = không gửi email tóm tắt) · `toast_bat`, `toi_da_toast_le` (laptop).

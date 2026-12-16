@@ -2,7 +2,8 @@
 r"""news_alert.py - canh bao TIN TUC theo watchlist co phieu (18/11/2026).
 
 Moi lan chay: keo RSS 57 feed (news-rss\fetch_rss.run, kho rieng .\kho) -> loc bai co ma trong watchlist.csv (cot `ma` do bo
-phan loai gan: ma 3 ky tu / ten DN trong alias_ma.csv, hoac `ten_goi_them` tu khai) -> bai CHUA bao (gop tin trung nhieu bao)
+phan loai gan: ma 3 ky tu / ten DN trong alias_ma.csv, hoac `ten_goi_them` tu khai) -> CHI GIU tin co ban doanh nghiep
+(loc_co_ban, 16/12: bo dien bien thi truong / gia / trich nhan dinh CTCK / quang ba) -> bai CHUA bao (gop tin trung nhieu bao)
 -> gui theo KENH:
     email  ONLINE 24/7: GitHub Actions news-alert.yml 15 phut/lan (Gmail SMTP, mat khau = secret NEWS_ALERT_SMTP_PASS)
            + email TOM TAT CUOI NGAY bang Claude Sonnet (tom_tat.py, secret ANTHROPIC_API_KEY) luc config.tom_tat_email_gio
@@ -55,7 +56,7 @@ CHUNG = ["watchlist.csv", "config.json"]                     # file dung chung l
 TRANG_THAI = ["da_gui.json", "lich_su.csv", "trang_thai_email.json"]   # trang thai kenh email (Actions ghi, app doc)
 CFG_MAC_DINH = {"toast_bat": True, "email_bat": False, "email_gui_den": "", "smtp_user": "", "smtp_host": "smtp.gmail.com",
                 "smtp_port": 465, "gio_bat_dau": 7, "gio_ket_thuc": 22, "chi_bao_tin_moi_trong_gio": 12,
-                "toi_da_toast_le": 4, "tom_tat_email_gio": 17}
+                "toi_da_toast_le": 4, "tom_tat_email_gio": 17, "chi_tin_co_ban": True}
 
 
 def log(msg: str) -> None:
@@ -208,6 +209,102 @@ def khop(t, wl: list[dict]):
     return t[t["ma_wl"] != ""]
 
 
+# ---------------- chi giu tin CO BAN doanh nghiep (16/12/2026 PV2) ----------------
+# Xet tren TIEU DE (than bai nao cung nhac VN-Index / gia co phieu). Moi dong = 1 mau regex, viet thuong, khop nguyen tu;
+# van ban va mau deu qua newslib.norm nen 'hoá' / 'hóa' nhu nhau. Bai bi loai KHONG bao email / toast, KHONG vao muc Tin doanh
+# nghiep cua ban tom tat; van xem duoc o app (Watchlist > Tin khop > tat "Chỉ tin cơ bản").
+# SU_KIEN = su kien co ban trong tieu de -> cuu bai khoi cac nhom "mem" (gia co phieu, chuyen muc TTCK, quang ba).
+SU_KIEN = """lợi nhuận|lãi ròng|báo lãi|báo lỗ|lãi (sau|trước) thuế|lãi (gấp|kỷ lục|đậm|lớn)|lỗ (ròng|lũy kế|nặng)|doanh thu|doanh số
+kết quả kinh doanh|kqkd|quý (1|2|3|4|i|ii|iii|iv) lãi|cổ tức|cổ phiếu thưởng|thưởng cổ phiếu|esop|tăng vốn|nâng vốn|vốn điều lệ
+(dự kiến|muốn|sắp|kế hoạch|hoàn tất|được|chuẩn bị) (phát hành|chào bán)|phát hành riêng lẻ|trái phiếu|khoản vay|huy động (thành công|vốn)
+m&a|thâu tóm|sáp nhập|mua lại|thoái vốn|chuyển nhượng|bán vốn|góp vốn|cổ đông (lớn|chiến lược)|chào mua công khai|nâng sở hữu
+đăng ký (mua|bán)|(mua|bán) .{0,40}cổ phiếu .{0,10}đăng ký|chủ tịch|tổng giám đốc|ceo|bổ nhiệm|từ nhiệm|miễn nhiệm|đhđcđ|đại hội|họp bất thường|lấy ý kiến cổ đông
+kế hoạch kinh doanh|khởi công|khánh thành|trúng thầu|hợp đồng|ký kết|dự án|nhà máy|công suất|sản lượng|mở bán|bàn giao
+khởi tố|xử phạt|bị phạt|truy thu|thanh tra|(?<!sự )(?<!điều )(?<!phụ )(?<!văn )kiện|nợ xấu|đòi nợ|vỡ nợ|thuế|hủy niêm yết|huỷ niêm yết|nhân sự
+dư nợ|thị phần|tổng tài sản|đăng ký niêm yết|chuyển (sàn|niêm yết)|lên sàn|ipo"""
+THI_TRUONG = """vn-?index|vnindex|hnx-?index|upcom-?index|vn30|vn30-?index|vnmidcap|điểm số|khối ngoại|(?<!lãi )(?<!lỗ )(?<!mảng )(?<!từ )tự doanh(?! lãi| lỗ)|nđt nước ngoài
+etf|etfs|bán ròng|mua ròng|gom ròng|rút ròng|nhịp đập thị trường|xu thế dòng tiền|dòng tiền (\\W*bắt đáy|chảy|vẫn|thông minh)
+thị trường chứng khoán|chứng khoán \\d+[-/]\\d+|chứng khoán (hôm nay|ngày|tuần|phiên|việt nam|năm \\d+|thấp nhất|châu á|mỹ)
+phiên (giao dịch|tăng|giảm|chiều|sáng|đáo hạn|hôm nay)|\\d+ phiên|ptkt|phân tích kỹ thuật|cổ phiếu nóng|blue-?chips?|prime board|penny|midcap|đà tăng(?! trưởng| lợi| doanh| giá)|thị trường .{0,30}(loay hoay|quay đầu|ảm đạm|phục hồi|rung lắc)|phản ứng tích cực
+thanh khoản (thị trường|chứng khoán)|áp lực bán|nhà đầu tư chứng khoán|bắt đáy|lướt sóng|danh mục \\d+ cổ phiếu
+tăng trần|giảm sàn|kịch trần|chạm sàn|chạm trần|tăng kịch trần|cổ phiếu .{0,30}(giảm chạm sàn|rung lắc|lao dốc|bốc hơi|tăng \\d+)"""
+GIA_CP = """^cổ phiếu|cổ phiếu .{0,60}(tăng|giảm|trần|sàn|tím|đỏ|xanh|nóng|đỉnh|đáy|hút|bứt phá|dẫn sóng|lao dốc|bốc hơi|rung lắc|nổi sóng|được gom|bị xả|bị bán)
+(nhóm|nhà đầu tư|cổ đông) .{0,25}cổ phiếu|vốn hoá|định giá|thị giá|giá mục tiêu|giá cổ phiếu|tăng giá mạnh
+\\d+ cổ phiếu|(nhiều|loạt|các|nhóm|những|một|hai|ba|bốn|năm) cổ phiếu|cổ phiếu (nào|tiềm năng|tâm điểm|đáng chú ý|cần quan tâm)
+quỹ ngoại|các quỹ|cá mập|pyn elite|margin|sắc đỏ|sắc xanh
+dư địa tăng giá|upside|khuyến nghị (mua|bán|nắm giữ|gia tăng|khả quan)|chốt lời|cắt lỗ|điểm mua|tài sản .{0,15}(tỷ|tỉ) phú"""
+QUANG_BA = """marathon|giải chạy|giải golf|cup|symphony|đêm nhạc|timeless night|lễ hội|giáng sinh|countdown|(?<!chính sách )ưu đãi|voucher|quà tặng|khuyến mãi|khuyến mại|lì xì|tri ân
+hoàn tiền|quay số|trúng thưởng|vận may|đón xuân|đón tết|mùa tết|tết lớn|vinh danh|tôn vinh|giải (nhất|nhì|thưởng)|hat trick|vlca|awards?|top \\d+|bình chọn
+kỷ lục việt nam|lập kỷ lục với dịch vụ|nhà mẫu|biệt thự mẫu|không gian sống|chốn an cư|an cư|sống chậm|tư dinh|thượng lưu|độc bản|đặc quyền|tinh hoa|phong cách sống
+trải nghiệm|phố ẩm thực|check-?in|hút khách|sự thịnh vượng|bản lĩnh|gia sản|sức sống|hạnh phúc|quét qr|thanh toán qr
+gửi (dưới|tiết kiệm)|tiền lãi|lãi suất (ngân hàng|tiết kiệm|huy động)|giá usd|(tỷ giá|giá vàng) hôm nay|đà giảm lãi suất|toạ đàm|cảnh báo nguy cơ|lộ lọt thông tin|hộ kinh doanh|vay mua (nhà|ô tô|ôtô|xe)"""
+# CTCK chi la NGUON trich dan ('MBS dự báo lợi nhuận ngành ngân hàng...') -> khong phai tin ve chinh CTCK do
+NHAN_DINH = """dự báo|dự phóng|dự kiến tăng|nhận định|khuyến nghị|gọi tên|hé lộ|điểm tên|giá mục tiêu|triển vọng|hưởng lợi|tác động|kỳ vọng
+nâng dự|hạ dự|cơ hội|kịch bản|chuyên gia|xu hướng|ra sao|nói gì"""
+_loc = None
+
+
+def _nap_loc():
+    """(regex tung nhom, tap ma CTCK, {ma CTCK: regex ten goi}) - nap 1 lan / tien trinh."""
+    global _loc
+    if _loc is None:
+        import newslib as nl
+
+        def rx(s):                                              # moi dong da la bieu thuc 'a|b|c' -> noi cac dong
+            s = s.replace("(?<!", "\x01")                       # nl.norm bo the HTML <...> -> giau '<' cua lookbehind
+            return re.compile(r"(?<!\w)(?:" + "|".join(nl.norm(d) for d in s.splitlines()).replace("\x01", "(?<!")
+                              + r")(?!\w)", re.IGNORECASE)
+        icb, alias, _ = nl.load_ma()
+        ck = set(icb.index[icb["loai_dn"].eq("CK")]) if "loai_dn" in icb else set()
+        ck |= {"SSI", "VND", "VCI", "HCM", "MBS", "TCX", "VPX", "VCK", "SHS", "FTS", "BSI", "CTS"}   # runner thieu file ICB
+        ten = {}
+        for a, m in alias.items():
+            if m in ck:
+                ten.setdefault(m, [m]).append(a)
+        ten = {m: re.compile(r"(?<!\w)(" + "|".join(re.escape(a) for a in sorted(set(v), key=len, reverse=True)) + r")(?!\w)")
+               for m, v in ten.items()}
+        _loc = {"su_kien": rx(SU_KIEN), "thi_truong": rx(THI_TRUONG), "gia": rx(GIA_CP), "qb": rx(QUANG_BA),
+                "nd": rx(NHAN_DINH), "ck": ck, "ten": ten}
+    return _loc
+
+
+def ly_do_loai(b: dict) -> str:
+    """'' = tin co ban doanh nghiep (giu); khac rong = ly do loai. b can: tieu_de, ma_wl, nganh_chinh."""
+    import newslib as nl
+    L = _nap_loc()
+    td = nl.norm(b.get("tieu_de"))
+    co_sk = bool(L["su_kien"].search(td))
+    if L["thi_truong"].search(td):
+        return "Diễn biến thị trường / giao dịch"
+    mas = [m for m in str(b.get("ma_wl") or "").split("|") if m]
+    if mas and all(m in L["ck"] for m in mas):                   # chi dinh CTCK: phai la tin VE chinh CTCK
+        neu_ten = any(L["ten"][m].search(td) for m in mas if m in L["ten"])
+        if L["nd"].search(td) or not (neu_ten or re.search("công ty chứng khoán|ctck", td, re.I)):
+            return "Trích nhận định của CTCK"
+    if L["gia"].search(td) and not co_sk:
+        return "Giá cổ phiếu / định giá"
+    if L["qb"].search(td) and not co_sk:
+        return "Quảng bá / dịch vụ / lãi suất"
+    if str(b.get("nganh_chinh") or "") == "Thị trường chứng khoán" and not co_sk:
+        return "Diễn biến thị trường / giao dịch"
+    return ""
+
+
+def them_ly_do(m):
+    """Them cot ly_do_loai cho bang tin da qua khop()."""
+    m = m.copy()
+    m["ly_do_loai"] = [ly_do_loai(b) for b in m[["tieu_de", "ma_wl", "nganh_chinh"]].to_dict("records")]
+    return m
+
+
+def loc_co_ban(m, cfg: dict | None = None):
+    """Chi giu tin co ban doanh nghiep (tat bang config.json "chi_tin_co_ban": false)."""
+    if m.empty or not (cfg or doc_cfg()).get("chi_tin_co_ban", True):
+        return m
+    m = them_ly_do(m)
+    return m[m["ly_do_loai"] == ""].drop(columns="ly_do_loai")
+
+
 def _file_kenh(kenh: str) -> tuple[str, str]:
     return (SENT, LICH_SU) if kenh == "email" else (os.path.join(BASE, "da_gui_may.json"), os.path.join(BASE, "lich_su_may.csv"))
 
@@ -319,7 +416,7 @@ def gui_thu(t, kenh: str = "ca-hai") -> str:
     """Gui thu 2 tin moi nhat khop watchlist tu bang tin `t` (kho cua app) - KHONG ghi trang thai. Tra thong bao ket qua."""
     cfg = doc_cfg()
     wl = doc_watchlist()
-    m = khop(t, wl).sort_values("ngay_gio", ascending=False) if len(t) and wl else t.iloc[0:0]
+    m = loc_co_ban(khop(t, wl), cfg).sort_values("ngay_gio", ascending=False) if len(t) and wl else t.iloc[0:0]
     if m.empty:
         return "Chưa có tin nào khớp watchlist trong kho tin để gửi thử"
     bai = m.head(2).to_dict("records")
@@ -425,7 +522,7 @@ def chay(keo: bool = True, thu: bool = False, kenh: str = "ca-hai") -> int:
         log("Chua co kho tin")
         return 2
     t = pd.read_parquet(nl.TAGGED)
-    m = khop(t, wl).sort_values("ngay_gio", ascending=False)
+    m = loc_co_ban(khop(t, wl), cfg).sort_values("ngay_gio", ascending=False)
     if thu:
         if m.empty:
             log("--thu: chua co bai nao khop watchlist trong kho")

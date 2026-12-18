@@ -40,8 +40,19 @@ try:                                   # lop nguon LIVE-FIRST (09/10/2026): cap 
         src.start_background()
 except Exception:  # noqa: BLE001
     src = None
+if not CLOUD and os.environ.get("APP_NO_BG") != "1":   # 18/12/2026: lam nong cache moi trang trong thread nen (laptop; cloud 1 GB RAM)
+    try:
+        import lam_nong  # noqa: E402
+        lam_nong.bat_dau()
+    except Exception:  # noqa: BLE001
+        pass
 
 ui.inject_css()
+# 18/12/2026: lan chay do BAM DIEU HUONG -> an ngay noi dung trang cu (xem ui_genea.CSS_CHUYEN_TRANG); go o cuoi script
+CHUYEN_TRANG = bool(st.session_state.pop("_nav_doi", False))
+_css_chuyen = st.empty()
+if CHUYEN_TRANG:
+    _css_chuyen.markdown(ui.CSS_CHUYEN_TRANG, unsafe_allow_html=True)
 
 # ------------------------------------------------------------ CAY DIEU HUONG
 NAV = {
@@ -123,6 +134,10 @@ except Exception:  # noqa: BLE001
 # ------------------------------------------------------------------ HEADER
 try:
     SRC_LINE = src.status_line() if src is not None else ""
+    if "lam_nong" in sys.modules and sys.modules["lam_nong"].TRANG_THAI["luc"] is not None:
+        _ln = sys.modules["lam_nong"].TRANG_THAI
+        SRC_LINE += (f" · làm nóng cache {_ln['luc']:%H:%M} ({_ln['giay']} s, lượt {_ln['lan']}"
+                     + (f", {len(_ln['loi'])} lỗi" if _ln["loi"] else "") + ")")
 except Exception:  # noqa: BLE001
     SRC_LINE = ""
 ui.header(NGUON, len(dl.REGISTRY), extra=SRC_LINE, src_df=dl.source_status_df())
@@ -214,6 +229,8 @@ with st.container(border=True, key="khung_noi_dung"):
         st.fragment(run_every=30)(_render)()
     else:
         _render()
+    if CHUYEN_TRANG:
+        _css_chuyen.empty()                                    # het chuyen trang: LIVE rerun sau do giu noi dung ro nhu cu
 
 _cb = ""
 if CLOUD:

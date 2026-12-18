@@ -987,6 +987,7 @@ def _cell(f: pd.DataFrame) -> str:
     return '<td style="text-align:left">' + "<br>".join(_o_file(r) for r in f.sort_values(["ngay_cong_bo", "gio_dang"]).itertuples(index=False)) + "</td>"
 
 
+@st.cache_data(show_spinner=False, max_entries=64)           # 18/12/2026: ~3,4 s/lần vẽ (576 ô) -> chỉ dựng 1 lần / mã / phiên bản dữ liệu
 def _ky_matrix_html(h: pd.DataFrame) -> str:
     """Lịch sử 1 mã: dòng = kỳ (mới -> cũ), cột = phạm vi; file loại 'khác' (giải trình, công văn...) gom cột cuối."""
     h = h.assign(_pv=h["pham_vi"].map(_pv_cot))

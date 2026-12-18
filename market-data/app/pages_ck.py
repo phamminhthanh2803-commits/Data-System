@@ -334,11 +334,11 @@ def dong_tien(ctx):
                                                     "KL trước (cp)": st.column_config.NumberColumn(format="%d")})
                     b1, b2, b3, _ = st.columns([1, 1, 1, 3])
                     top_x = pd.concat([top_mua.assign(Chiều="Mua ròng"), top_ban.assign(Chiều="Bán ròng")])
-                    b1.download_button("⤓ Top mua/bán (CSV)", top_x.to_csv(encoding="utf-8-sig").encode("utf-8-sig"),
+                    b1.download_button("⤓ Top mua/bán (CSV)", lambda _d=top_x: _d.to_csv(encoding="utf-8-sig").encode("utf-8-sig"), on_click="ignore",
                                        file_name=f"{ui.ten_file('Top noi bo mua ban rong')}.csv", mime="text/csv", key="noibo_top_csv", width="stretch")
-                    b2.download_button("⤓ Đăng ký đang chạy (CSV)", opn.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig"),
+                    b2.download_button("⤓ Đăng ký đang chạy (CSV)", lambda _d=opn: _d.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig"), on_click="ignore",
                                        file_name=f"{ui.ten_file('Dang ky noi bo dang chay')}.csv", mime="text/csv", key="noibo_open_csv", width="stretch")
-                    b3.download_button("⤓ Toàn bộ bản ghi (CSV)", ins.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig"),
+                    b3.download_button("⤓ Toàn bộ bản ghi (CSV)", lambda _d=ins: _d.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig"), on_click="ignore",
                                        file_name=f"{ui.ten_file('Giao dich noi bo CafeF')}.csv", mime="text/csv", key="noibo_all_csv", width="stretch")
         else:
             ma, _ = _ma_chon("noibo")
@@ -372,7 +372,7 @@ def dong_tien(ctx):
                                                 "Tỷ lệ sau (%)": st.column_config.NumberColumn(format="%.2f"),
                                                 **{k: st.column_config.NumberColumn(format="%d") for k in ("ĐK mua", "ĐK bán", "Thực mua", "Thực bán", "KL sau")}})
                     b1, _ = st.columns([1, 5])
-                    b1.download_button("⤓ Lịch sử (CSV)", h.to_csv(encoding="utf-8-sig").encode("utf-8-sig"),
+                    b1.download_button("⤓ Lịch sử (CSV)", lambda _d=h: _d.to_csv(encoding="utf-8-sig").encode("utf-8-sig"), on_click="ignore",
                                        file_name=f"{ui.ten_file(f'{ma} giao dich noi bo')}.csv", mime="text/csv", key=f"noibo_hist_csv_{ma}", width="stretch")
 
     ui.h2("Quỹ ETF")

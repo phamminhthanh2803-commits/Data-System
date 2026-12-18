@@ -312,17 +312,38 @@ ALERT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 WL_SECRETS = ("ANTHROPIC_API_KEY", "NEWS_ALERT_SMTP_PASS")
 
 
+def _doc_secret(k: str) -> str | None:
+    """18/12/2026 (PV2 thay API key): doc MOI LAN, khong nho gia tri cu trong tien trinh -> doi key KHONG can khoi dong lai app.
+    Thu tu: st.secrets (online; laptop = app\\.streamlit\\secrets.toml neu co, Streamlit tu nap lai khi file doi)
+    -> bien moi truong User trong registry HKCU\\Environment (doi bang SetEnvironmentVariable la an ngay)
+    -> os.environ cua tien trinh (gia tri luc khoi dong server)."""
+    try:
+        v = st.secrets.get(k)
+        if v:
+            return str(v).strip()
+    except Exception:  # noqa: BLE001 - khong co secrets.toml
+        pass
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as rk:
+                v, _ = winreg.QueryValueEx(rk, k)
+            if v:
+                return str(v).strip()
+        except OSError:
+            pass
+    return os.environ.get(k) or None
+
+
 def _alert():
     if ALERT_DIR not in sys.path:
         sys.path.insert(0, ALERT_DIR)
-    for k in WL_SECRETS:                                   # Streamlit Cloud: secrets -> env (SDK Anthropic / SMTP doc env)
-        if not os.environ.get(k):
-            try:
-                v = st.secrets.get(k)
-                if v:
-                    os.environ[k] = str(v)
-            except Exception:  # noqa: BLE001 - khong co secrets.toml
-                pass
+    for k in WL_SECRETS:                                   # secrets/registry -> env (SDK Anthropic / SMTP doc env), GHI DE ban cu
+        v = _doc_secret(k)
+        if v:
+            os.environ[k] = v
+        else:
+            os.environ.pop(k, None)
     import importlib
     import news_alert
     import tom_tat
@@ -513,7 +534,7 @@ def watchlist(ctx):
             if bam:
                 if not os.environ.get("ANTHROPIC_API_KEY"):
                     st.error("Chưa có API key Anthropic: đặt ANTHROPIC_API_KEY (biến môi trường User trên laptop, hoặc Streamlit "
-                             "secrets cho app online) rồi mở lại app.")
+                             "secrets cho app online) rồi bấm lại — không cần khởi động lại app.")
                 else:
                     with st.spinner(f"Claude Sonnet đang đọc tin {tu:%d/%m %H:%M} – {den:%d/%m %H:%M} ..."):
                         try:

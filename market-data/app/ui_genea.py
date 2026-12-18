@@ -335,12 +335,33 @@ def nav(options, key, default=None, kind="pills", fmt=None):
     with st.container(key=f"{ck}_{key}"):
         st.markdown(f"<style>.st-key-{ck}_{key} {{}}</style>", unsafe_allow_html=True)
         widget = st.segmented_control if kind == "segment" else st.pills
-        val = widget("nav", opts, key=wk, label_visibility="collapsed", format_func=fmt or (lambda x: x))
+        val = widget("nav", opts, key=wk, label_visibility="collapsed", format_func=fmt or (lambda x: x),
+                     on_change=_danh_dau_chuyen_trang)
     if val is None:            # bam lai nut dang chon -> Streamlit tra None: giu lua chon cu
         val = cur
         st.session_state[wk] = val
     st.session_state[key] = val
     return val
+
+
+def _danh_dau_chuyen_trang():
+    """Callback cua widget dieu huong: chay TRUOC script -> app.py biet lan chay nay la CHUYEN TRANG (an noi dung trang cu ngay)."""
+    st.session_state["_nav_doi"] = True
+
+
+# 18/12/2026 (PV2: "chuyen tab muot, khong bi cache tab cu dong lai roi cho pull data tab moi moi chuyen"):
+# CSS o tren giu [data-stale] ro 100% de LIVE rerun khong lam mo; nhung khi CHUYEN TRANG thi phan tu cu cua trang truoc
+# cung ro 100% va nam do toi khi trang moi dung xong (5-20 s). Khi co co _nav_doi: an han phan tu stale trong khung noi dung
+# (tru thanh dieu huong cap 2/3) + thanh "Dang tai" -> bam la doi trang ngay, the moi hien dan. Het lan chay -> go CSS nay
+# (de LIVE rerun sau do van khong bi an/mo).
+CSS_CHUYEN_TRANG = """<style>
+.st-key-khung_noi_dung [data-stale="true"]:not([class*="st-key-nav"] *) { display: none !important; }
+.st-key-khung_noi_dung :is([data-testid="stLayoutWrapper"], [data-testid="stHorizontalBlock"]):not(:has([class*="st-key-nav"])):not(:has([data-testid="stElementContainer"]:not([data-stale="true"]))) { display: none !important; }
+.st-key-khung_noi_dung { position: relative; }
+.st-key-khung_noi_dung::before { content: ""; position: absolute; top: 0; left: 0; width: 30%; height: 3px; z-index: 5;
+  border-radius: 2px; background: #ed7d31; animation: gnTai .9s ease-in-out infinite alternate; }
+@keyframes gnTai { from { left: 0; } to { left: 70%; } }
+</style>"""
 
 
 def set_nav(key, value):
@@ -495,19 +516,18 @@ class Card:
         with self._slot:
             n = 3 if (HAS_KALEIDO and fig is not None) else 2
             cols = st.columns(n)
-            csv = df.to_csv(encoding="utf-8-sig").encode("utf-8-sig") if isinstance(df, pd.DataFrame) else str(df).encode("utf-8")
-            cols[0].download_button("⤓ CSV", csv, file_name=f"{ten_file(ten)}.csv", mime="text/csv",
+            # 18/12/2026: file chi dung KHI BAM (data = ham, Streamlit goi o thread rieng) + on_click="ignore" (tai ve khong chay lai
+            # trang). Truoc day moi the dung san CSV + Excel (openpyxl) o MOI lan ve -> trang nhieu the cham them vai giay moi lan chuyen.
+            def _csv(d=df):
+                return d.to_csv(encoding="utf-8-sig").encode("utf-8-sig") if isinstance(d, pd.DataFrame) else str(d).encode("utf-8")
+            cols[0].download_button("⤓ CSV", _csv, file_name=f"{ten_file(ten)}.csv", mime="text/csv", on_click="ignore",
                                     key=f"csv_{self.key}_{slug(ten)[:20]}", width="stretch", help=help_txt)
-            cols[1].download_button("⤓ Excel", _xlsx(df, ten), file_name=f"{ten_file(ten)}.xlsx",
-                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            cols[1].download_button("⤓ Excel", lambda d=df, t=ten: _xlsx(d, t), file_name=f"{ten_file(ten)}.xlsx",
+                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore",
                                     key=f"xls_{self.key}_{slug(ten)[:20]}", width="stretch", help=help_txt)
             if n == 3:
-                try:
-                    png = fig.to_image(format="png", scale=2)
-                    cols[2].download_button("⧉ Ảnh", png, file_name=f"{ten_file(ten)}.png", mime="image/png",
-                                            key=f"png_{self.key}_{slug(ten)[:20]}", width="stretch")
-                except Exception:  # noqa: BLE001
-                    pass
+                cols[2].download_button("⧉ Ảnh", lambda f=fig: f.to_image(format="png", scale=2), file_name=f"{ten_file(ten)}.png",
+                                        mime="image/png", on_click="ignore", key=f"png_{self.key}_{slug(ten)[:20]}", width="stretch")
 
     def table(self, df, ten=None, height=None, pct_cols=None, name_col=None, html=False, total_row=None, df_export=None, live_ts=None):
         """Bang trong the: html=True ve bang % kieu Genea (Ma dam + ten nho, % xanh/do). df_export: bang tai ve (lich su);

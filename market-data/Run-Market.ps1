@@ -101,6 +101,8 @@ $Steps = @(
     # ---- PM 18:30 (sau khi TQ/HK/Han/Dai/Thai/Indo/Malaysia/Nhat dong cua; SBV da dang so trong ngay)
     @{ Slot='PM'; Name='transmission';  Script='transmission-fetcher\fetch_all.py';      WorkDir='transmission-fetcher'; When=$true; Retry=3; RetryWait=90; Critical=$true
        Match='Che do|Master:|Bao cao|Tong|X |! '; Stale=@{ File='transmission-fetcher\transmission-master.csv'; Days=4; Groups=@() } }
+    @{ Slot='PM'; Name='sbv-fx';        Script='sbv-fx-ops\run.py';                    WorkDir='sbv-fx-ops';         When=$true; Retry=2; RetryWait=120
+       Match='Che do|Bai moi|-> |XONG|! ' }   # 15/11/2026: swap/forward/giao ngay NHNN trich tu tin bao
     @{ Slot='PM'; Name='flows';         Script='index-fetcher\fetch_flows.py';           WorkDir='index-fetcher';      When=$true }
     @{ Slot='PM'; Name='foreign-stocks'; Script='index-fetcher\fetch_foreign_stocks.py'; WorkDir='index-fetcher';     When=$true;  Match='Che do|-> |Da luu|Khong'
        Note='khoi ngoai mua/ban theo tung ma (VNDirect, du phong) -> app tab Khoi ngoai chia theo nhom nganh' }

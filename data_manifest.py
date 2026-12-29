@@ -85,6 +85,7 @@ FOLDERS: dict[str, Folder] = {f.key: f for f in [
     Folder("market-data", "index-fetcher", note="chi so, khoi ngoai, tu doanh, ICB, tv-history (229 MB), raw/vci_foreign ~440 MB"),
     Folder("market-data", "transmission-fetcher", exclude=["cbtt/**", "sbv_cache/**", "_archive/**", "transmission.xlsx"],
            note="ty gia -> lai suat -> thanh khoan; bo cbtt (811 MB PDF, cong cu rieng) + sbv_cache (backfill)"),
+    Folder("market-data", "sbv-fx-ops", note="15/11/2026: swap/forward/giao ngay NHNN trich tu tin bao; data/text = kho than bai (vai MB)"),
     Folder("market-data", "nso-fetcher", note="NSO PX-Web + Bieu so lieu thang (monthly-reports 134 MB, parse lai moi tuan)"),
     Folder("market-data", "macro-fetcher"),
     Folder("market-data", "vsdc-accounts"),
@@ -152,6 +153,8 @@ STEP_FOLDERS: dict[str, list] = {
     # market-data PM
     "transmission":     [("market-data/transmission-fetcher", "rw", None), ("market-data/macro-fetcher", "r", None),
                          ("market-data/index-fetcher", "r", IDX_SMALL)],
+    "sbv-fx":           [("market-data/sbv-fx-ops", "rw", None),
+                         ("market-data/transmission-fetcher", "r", ["transmission-master.csv"])],
     "flows":            [("market-data/index-fetcher", "rw", None)],
     "foreign-stocks":   [("market-data/index-fetcher", "rw", None)],
     "foreign-vci":      [("market-data/index-fetcher", "rw", None)],
@@ -215,7 +218,8 @@ STEP_FOLDERS: dict[str, list] = {
 # thu muc app local doc (Run-Local-Mini keo ve D:\pipeline-data moi toi de app Streamlit + port-tracker dung)
 APP_FOLDERS = [("market-data/market-valuation", None), ("market-data/index-fetcher", IDX_SMALL + ["raw/vn_foreign_stocks_vci.parquet",
                "raw/vn_prop_stocks.csv", "raw/vn_foreign_stocks_*.csv", "reports/**"]),
-               ("market-data/transmission-fetcher", None), ("market-data/nso-fetcher", ["nso_master.csv", "nso_monthly_master.csv",
+               ("market-data/transmission-fetcher", None), ("market-data/sbv-fx-ops", None),
+               ("market-data/nso-fetcher", ["nso_master.csv", "nso_monthly_master.csv",
                "nso_catalog.csv", "nso_timeseries.xlsx", "monthly_reports_index.csv"]), ("market-data/macro-fetcher", None),
                ("market-data/vsdc-accounts", None),
                ("market-data/bond-pivot", ["data/processed/**"]),   # 29/12/2026: truoc do laptop dung yen tu 12/10 -> app local + Nganh_BDS doc so cu

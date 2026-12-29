@@ -1,0 +1,16 @@
+﻿event_id,truong,gia_tri,ghi_chu
+swap-20261223-14D,event_date,2026-12-22,CafeF + VietnamFinance 23/12/2026: phien 22/12; ngay gia tri 23/12; dao han 6/1/2027; thuc hien het 1 ty USD
+swap-20261223-14D,maturity_date,2027-01-06,CafeF + VietnamFinance 23/12/2026: phien 22/12; ngay gia tri 23/12; dao han 6/1/2027; thuc hien het 1 ty USD
+swap-20261223-14D,size_max_usd_mn,1000,CafeF + VietnamFinance 23/12/2026: phien 22/12; ngay gia tri 23/12; dao han 6/1/2027; thuc hien het 1 ty USD
+swap-20261223-14D,size_exec_usd_mn,1000,CafeF + VietnamFinance 23/12/2026: phien 22/12; ngay gia tri 23/12; dao han 6/1/2027; thuc hien het 1 ty USD
+swap-20261223-14D,vnd_bn,24434,CafeF + VietnamFinance 23/12/2026: phien 22/12; ngay gia tri 23/12; dao han 6/1/2027; thuc hien het 1 ty USD
+spot_sell-20261228,loai_bo,1,bai noi ve du thao quy dinh can thiep; khong phai giao dich
+fwd_sell-20261223,loai_bo,1,hop bao ke lai ban ky han trong nam 2026; khong phai dot moi
+fwd_buy-20261209,loai_bo,1,bai noi ve nha dau tu nuoc ngoai mua ky han
+spot_sell-20261207,loai_bo,1,cau hoi gia dinh; NHNN khong ban
+sell_unspec-20261202,loai_bo,1,NHNN nang gia niem yet ban 26.935; khong phai giao dich
+fwd_buy-20261201,loai_bo,1,trich nham bai nhan dinh ty gia
+fwd_sell-20261125-180D,loai_bo,1,bai ke lai dot ban ky han 26.850 thang 3-4/2026
+spot_buy-20261114,loai_bo,1,bai noi viec nang gia mua tu 24.370 len 25.500 tu 11/11
+spot_sell-20261113,loai_bo,1,25.500 la gia NHNN MUA; khong phai ban
+sell_unspec-20261110,loai_bo,1,bai noi NHNN mua ngoai te can thiep

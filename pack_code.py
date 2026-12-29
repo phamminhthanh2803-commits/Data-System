@@ -63,7 +63,8 @@ DATA_NAME = ["*-master*.csv", "*_master*.csv", "*-wide*.csv", "*_wide*.csv", "fa
              "market-eps.csv", "shares-master.csv", "vhbs_contex.csv", "haian-*.csv", "itinerary_*.csv", "*.bak",
              "*.tmp", "sbv_*_state.json", "tv-history*.csv", "indices.csv", "flows-*.csv", "fx-*.csv",
              "probe_local_baseline.json", "ck_*.csv", "valuation-*.csv", "stocks-*.csv", "sectors-*.csv", "tickers-master.csv",
-             "nganh_cache.csv", "bond_maturity_bds.csv", "*.traineddata.bak"]
+             "nganh_cache.csv", "bond_maturity_bds.csv", "*.traineddata.bak",
+             "sbv_fx_*.csv"]   # 15/11/2026: dau ra sbv-fx-ops (data/ = kho bai bao da bo qua theo DIR_SKIP); sua_tay.csv van chep
 # file trong thu muc BCTI-scraper: 221 CSV chi so (data) -> chi lay code
 BCTI_KEEP = {"scrape_bcti.py", "HUONG-DAN.txt"}
 

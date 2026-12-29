@@ -52,6 +52,10 @@ STEPS = [
     Step("PM", "transmission", "transmission-fetcher/fetch_all.py", "transmission-fetcher", when=True, retry=3, retry_wait=90,
          critical=True, match="Che do|Master:|Bao cao|Tong|X |! ",
          stale={"file": "transmission-fetcher/transmission-master.csv", "days": 4, "groups": []}),
+    # 15/11/2026: nghiep vu ngoai te NHNN (swap / ban-mua ky han / mua-ban giao ngay) trich tu tin bao (Google News + Bing),
+    # vi sbv.gov.vn khong dang thong bao/ket qua. Sau transmission de lay gia mua/ban tham chieu NHNN cung ngay.
+    Step("PM", "sbv-fx", "sbv-fx-ops/run.py", "sbv-fx-ops", when=True, retry=2, retry_wait=120,
+         match="Che do|Bai moi|-> |XONG|! ", note="swap/forward/giao ngay NHNN -> sbv-fx-ops/sbv_fx_events.csv + daily"),
     Step("PM", "flows", "index-fetcher/fetch_flows.py", "index-fetcher", when=True),
     Step("PM", "foreign-stocks", "index-fetcher/fetch_foreign_stocks.py", "index-fetcher", when=True, match="Che do|-> |Da luu|Khong",
          note="khoi ngoai mua/ban theo tung ma (VNDirect, du phong) -> app tab Khoi ngoai chia theo nhom nganh"),

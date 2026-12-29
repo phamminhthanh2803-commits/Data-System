@@ -128,9 +128,13 @@ def _parse_rss(xml: str, via: str, query: str) -> list[dict]:
     return out
 
 
+GNEWS = {"hoi": 0, "loi": 0}          # số truy vấn Google đã hỏi / hỏng hẳn (429, mất mạng) -> run.py báo lỗi nếu hỏng hết
+
+
 def search_gnews(query: str, after: str | None = None, before: str | None = None) -> list[dict]:
     q = query + (f" after:{after}" if after else "") + (f" before:{before}" if before else "")
     url = "https://news.google.com/rss/search?q=%s&hl=vi&gl=VN&ceid=VN:vi" % quote(q)
+    GNEWS["hoi"] += 1
     for i in range(3):
         try:
             r = requests.get(url, headers=H, timeout=40)
@@ -140,6 +144,7 @@ def search_gnews(query: str, after: str | None = None, before: str | None = None
         except Exception as e:                                          # noqa: BLE001
             log(f"  ! gnews {type(e).__name__} ({q[:60]})")
         time.sleep(10 * (i + 1))
+    GNEWS["loi"] += 1
     return []
 
 

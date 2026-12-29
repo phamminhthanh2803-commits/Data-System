@@ -59,6 +59,9 @@ def main() -> int:
         log("  {event_date} {op_type:<11} {tl:<5} spot={s} fwd={f} max={mx} exec={ex} [{n} bai]".format(
             tl=str(r.get("tenor_label") or ""), s=r.get("spot_rate"), f=r.get("fwd_rate"), mx=r.get("size_max_usd_mn"),
             ex=r.get("size_exec_usd_mn"), n=r.get("n_bai"), **r))
+    if news.GNEWS["hoi"] and news.GNEWS["loi"] == news.GNEWS["hoi"]:       # Google chặn IP cloud: không để báo OK giả
+        log(f"! LOI: ca {news.GNEWS['hoi']} truy van Google News deu hong -> khong co tin moi")
+        return 1
     log("XONG")
     return 0
 

@@ -19,7 +19,21 @@ import sys
 import pandas as pd
 import streamlit as st
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, APP_DIR)
+
+
+def _nap_lai_code():
+    """29/12/2026: Streamlit chi nap lai module khi co phien DANG MO luc code doi; push luc khong ai mo app -> chay code cu mai.
+    So mtime cac file .py trong thu muc app o dau moi lan chay, co file doi thi go module cua app de import lai (nhu Streamlit)."""
+    moi = {f: os.path.getmtime(os.path.join(APP_DIR, f)) for f in os.listdir(APP_DIR) if f.endswith(".py")}
+    if getattr(sys, "_app_mtime", moi) != moi:
+        for n in [f[:-3] for f in moi]:
+            sys.modules.pop(n, None)
+    sys._app_mtime = moi
+
+
+_nap_lai_code()
 st.set_page_config(page_title="Market Data", page_icon="◆", layout="wide", initial_sidebar_state="collapsed")
 
 # STREAMLIT COMMUNITY CLOUD (12/10/2026): co secret RCLONE_CONF / env STREAMLIT_CLOUD=1 -> keo du lieu tu Google Drive ve /tmp

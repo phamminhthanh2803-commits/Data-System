@@ -7,6 +7,7 @@ Bat cac loi ma tung buoc rieng le khong thay (exit 0 nhung so sai). Moi dong in 
   3. lo VND co mua lai > phat hanh (nhan doi so mua lai se lam so nay vot len hang nghin)
   4. so lo khop duoc ma chung khoan (thieu nganh_cache.csv -> gan 0)
   5. gia giao dich va loi suat TPCP cu qua MAX_NGAY ngay
+  6. ngay dang ky cuoi cung VSDC: trung, cu; YTM co vot len sat ngay tra lai khong (loi da sua 29/12/2026)
 
 Exit 0 = dat het, 1 = co loi. Usage: python scripts/check_data.py
 """
@@ -14,7 +15,8 @@ import csv
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
+from statistics import median
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pull_hnx import (DUNG_SAI, FEED_CSV, MASTER_CSV, MUALAI_CSV, TONG_JSON, TTPH_CSV,
@@ -23,6 +25,9 @@ from pull_hnx import (DUNG_SAI, FEED_CSV, MASTER_CSV, MUALAI_CSV, TONG_JSON, TTP
 TIMELINE = "data/processed/market_issuance_timeline.csv"
 PRICES = "data/processed/bond_prices.csv"
 TPCP = "data/processed/tpcp_curve.csv"
+RIGHTS = "data/processed/vsdc_rights.csv"
+YIELDS = "data/processed/bond_yields.csv"
+MAX_VOT = 3.0         # diem %: trung vi (YTM - lai suat) 10 ngay cuoi truoc ky lai so voi luc con 30-90 ngay (truoc khi sua: +5,8; sau: -0,6)
 MAX_NGAY = 5          # nghi Tet dai hon: canh bao luc do la binh thuong
 MAX_LO_VUOT = 20      # 29/12/2026: 3 lo (ngoai te / lam tron)
 MIN_LO_CO_MA = 2000   # 29/12/2026: khoang 3.100 lo
@@ -34,6 +39,19 @@ def doc(path):
 
 def doc_dict(path):
     return list(csv.DictReader(open(path, encoding="utf-8-sig")))
+
+
+def vot_ytm():
+    """(chenh lech diem %, so GD sat ky, so GD xa ky) cua trai phieu lai co dinh con 0,1-1 nam, 1 nam gan nhat."""
+    tu = (date.today() - timedelta(days=365)).isoformat()
+    gan, xa = [], []
+    for r in csv.DictReader(open(YIELDS, encoding="utf-8-sig")):
+        if r["ngay"] < tu or r["loai_lai_suat"] != "Cố định" or not r["ytm"] or not r["ky_lai_toi"] \
+                or not 0.1 <= float(r["ttm_nam"]) <= 1 or any(k in r["ghi_chu"] for k in ("outlier", "thieu_ngay_chot", "gia_con_gom_lai")):
+            continue
+        k = (date.fromisoformat(r["ky_lai_toi"]) - date.fromisoformat(r["ngay"])).days
+        (gan if k <= 10 else xa if 30 <= k <= 90 else []).append(float(r["ytm"]) - float(r["lai_suat"]))
+    return (median(gan) - median(xa) if gan and xa else 0.0), len(gan), len(xa)
 
 
 def main():
@@ -67,6 +85,13 @@ def main():
         moi = max(v[0] for v in rows)
         cu = (date.today() - date.fromisoformat(moi)).days
         kq(cu <= MAX_NGAY, "%s: ngay moi nhat %s (cu %d ngay, nguong %d)" % (ten, moi, cu, MAX_NGAY))
+
+    q = doc_dict(RIGHTS)
+    kq(len(q) == len({(r["ad_id"], r["ma_gd"], r["ngay_dkcc"]) for r in q}), "vsdc_rights: %d thong bao, khong trung" % len(q))
+    moi = max(r["ngay_dkcc"] for r in q)          # VSDC bao truoc ~2 tuan nen luc nao cung co ngay sap toi
+    kq((date.today() - date.fromisoformat(moi)).days <= MAX_NGAY, "vsdc_rights: ngay dang ky cuoi cung moi nhat %s" % moi)
+    v, n1, n2 = vot_ytm()
+    kq(v <= MAX_VOT, "YTM sat ky lai cao hon luc xa ky %.1f diem %% (nguong %.0f; %d va %d giao dich)" % (v, MAX_VOT, n1, n2))
 
     if loi:
         print("check_data: %d LOI — %s" % (len(loi), "; ".join(loi)))

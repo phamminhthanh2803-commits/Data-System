@@ -179,6 +179,7 @@ thiếu intermediate GlobalSign → script tự ghép `data/raw/ca_bundle_hnx.pe
 |---|---|---|
 | `pull_prices.py` | `update` (20 ngày) / `backfill --from 2023-07-19` | `bond_prices.csv`: ngay, ma_gd, kl, gt, gia_cuoi, gia_bq |
 | `pull_tpcp_curve.py` | `update` (30 ngày) / `backfill` | `tpcp_curve.csv`: ngay, ky_han, ky_han_nam, spot_lien_tuc, par_yield, spot_nam |
+| `pull_vsdc_rights.py` | `update` (từ 60 ngày trước; thứ Hai kéo toàn bộ) / `full` | `vsdc_rights.csv`: ngày đăng ký cuối cùng của từng kỳ lãi, gốc, mua lại (VSDC, từ 2023) |
 | `bond_yields.py` | — | `bond_yields.csv`: 1 dòng = 1 mã × 1 ngày có GD: YTM, spread vs TPCP, ngành, độ tin cậy |
 | `yield_curve.py` | `[--as-of D] [--window 30] [--tin-cay cao\|kha\|thap] [--min-bond 3]` | `yield_curve.csv` (long), `yield_curve_wide.csv` (ngành × bucket, cột 0M/1M/3M/6M/12M + thay đổi bps), `yield_curve_fit.csv` (nội suy tại 0.5/1/2/3/5/7/10N), `output/yield_curves/<as_of>_*.png` |
 
@@ -229,3 +230,13 @@ Chạy **hằng ngày trên cloud** (GitHub Actions, Market AM 10:30, bước `b
 - **File khai tay** (`config/*`, `data/spv_parent_map.csv`, `data/press_arranger.csv`): sửa ở laptop xong phải chép lên
   Drive, vì bản trên Drive đè lên bản trong repo khi cloud chạy:
   `rclone copy D:/market-data/bond-pivot/config gdrive:pipeline-data/market-data/bond-pivot/config`
+- **YTM vọt cao sát ngày trả lãi:** giao dịch SAU ngày đăng ký cuối cùng không còn hưởng kỳ lãi sắp trả, giá đã rơi đúng
+  1 kỳ lãi, nhưng `bond_yields.py` vẫn cộng kỳ đó (VHM12401 ngày 11/12: 12,4% → 24,4%; nay 11,9%). Ngày đăng ký cuối cùng
+  lấy thật từ VSDC (`pull_vsdc_rights.py`), không đoán. `ghi_chu` mới trong `bond_yields.csv`:
+  - `sau_ngay_chot`: đã bỏ kỳ lãi sắp trả, vẫn dùng cho đường cong.
+  - `thieu_ngay_chot`: còn ≤ 21 ngày tới kỳ lãi mà VSDC không có thông báo → không đưa vào đường cong.
+  - `gia_con_gom_lai`: sau ngày chốt nhưng giá vẫn gồm lãi (hai bên tự thỏa thuận) → không đưa vào đường cong.
+- **Lịch trả lãi:** 22 mã có ngày đáo hạn không tròn số kỳ (VIC12501, VHM12607, DPW1230x, TPQ12xxx...) nay tính kỳ lãi tiến từ
+  ngày phát hành khi lịch đó khớp thông báo VSDC hơn.
+- **Còn lại:** trái phiếu thả nổi và kết hợp vẫn dùng lãi suất lúc phát hành cho mọi kỳ (`coupon_proxy_ky_dau`). Lãi suất thật
+  từng kỳ có ở trang chi tiết VSDC `https://vsdc.vn/vi/ad/<ad_id>`, chưa kéo.

@@ -49,6 +49,7 @@ BUCKETS = [(0.1, 0.5, "0.1-0.5N"), (0.5, 1, "0.5-1N"), (1, 2, "1-2N"), (2, 3, "2
            (3, 5, "3-5N"), (5, 7, "5-7N"), (7, 10, "7-10N"), (10, 99, ">10N")]
 BUCKET_ORDER = [lab for _, _, lab in BUCKETS]
 FIT_TENORS = [0.5, 1, 2, 3, 5, 7, 10]
+LOAI = "outlier|thieu_ngay_chot|gia_con_gom_lai"      # ghi_chu cua bond_yields.py khong dua vao duong cong
 TIN_CAY_RANK = {"cao": 0, "kha": 1, "thap": 2}
 TOAN_TT = "Toàn thị trường"
 TRU_NH = "Toàn TT trừ Ngân hàng"
@@ -92,8 +93,8 @@ def tpcp_curve_on(tp, d):
 
 
 def prepare_yields(y, tin_cay="kha"):
-    """Loc bond_yields: co YTM, khong outlier, du tin cay, ttm >= 0.1; them cot d, w_lo."""
-    y = y[y.ytm.notna() & ~y.ghi_chu.fillna("").astype(str).str.contains("outlier")]
+    """Loc bond_yields: co YTM, khong outlier, biet chac gia gom ky lai hay khong, du tin cay, ttm >= 0.1; them cot d, w_lo."""
+    y = y[y.ytm.notna() & ~y.ghi_chu.fillna("").astype(str).str.contains(LOAI)]
     y = y[y.do_tin_cay_ytm.map(TIN_CAY_RANK).fillna(9) <= TIN_CAY_RANK[tin_cay]]
     y = y[y.ttm_nam >= 0.1].copy()
     y["d"] = pd.to_datetime(y.ngay)

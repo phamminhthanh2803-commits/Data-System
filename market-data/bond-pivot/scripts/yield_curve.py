@@ -49,7 +49,7 @@ BUCKETS = [(0.1, 0.5, "0.1-0.5N"), (0.5, 1, "0.5-1N"), (1, 2, "1-2N"), (2, 3, "2
            (3, 5, "3-5N"), (5, 7, "5-7N"), (7, 10, "7-10N"), (10, 99, ">10N")]
 BUCKET_ORDER = [lab for _, _, lab in BUCKETS]
 FIT_TENORS = [0.5, 1, 2, 3, 5, 7, 10]
-LOAI = "outlier|thieu_ngay_chot|gia_con_gom_lai"      # ghi_chu cua bond_yields.py khong dua vao duong cong
+LOAI = "outlier|thieu_ngay_chot|gia_con_gom_lai|chua_ro_ky_lai|lai_ky_dau_uu_dai"      # ghi_chu cua bond_yields.py khong dua vao duong cong
 TIN_CAY_RANK = {"cao": 0, "kha": 1, "thap": 2}
 TOAN_TT = "Toàn thị trường"
 TRU_NH = "Toàn TT trừ Ngân hàng"

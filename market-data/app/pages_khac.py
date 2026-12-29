@@ -513,6 +513,92 @@ def _duong_cong_cache(as_of, window, tin_cay, min_bond, mt):
     return dl.duong_cong(pd.Timestamp(as_of).date(), window, tin_cay, min_bond)
 
 
+# ---- dia hinh 3D: moi lat cat = 1 duong cong, tinh san o bond-pivot/scripts/yield_curve_ts.py (29/12/2026)
+TPCP_TEN = "Trái phiếu Chính phủ"
+TPCP_KY = {0.25: "3 tháng", 0.5: "6 tháng", 1: "1 năm", 2: "2 năm", 3: "3 năm", 5: "5 năm", 7: "7 năm", 10: "10 năm", 15: "15 năm"}
+KY_TEN = {"0.1-0.5N": "Dưới 0,5 năm", "0.5-1N": "0,5–1 năm", "1-2N": "1–2 năm", "2-3N": "2–3 năm", "3-5N": "3–5 năm",
+          "5-7N": "5–7 năm", "7-10N": "7–10 năm", ">10N": "Trên 10 năm"}
+MAU_YTM = [[0, "#fbe9d8"], [.25, "#f0c08f"], [.5, "#e08a45"], [.75, "#b3551c"], [1, "#5e2c0f"]]
+
+
+def _lat_cat(ts, che_do, nganh):
+    """-> (YTM ngay x ky han, so ma ngay x ky han hoac None). Ngay nao / o nao thieu ma thi NaN (khong noi suy)."""
+    ngay = pd.DatetimeIndex(sorted(ts[ts.che_do == che_do].ngay_moc.unique()))
+    if nganh == TPCP_TEN:
+        p = dl.load("tpcp_curve").pivot_table(index="ngay", columns="ky_han_nam", values="spot_nam").sort_index()
+        return p.reindex(ngay, method="ffill", limit=5)[[k for k in TPCP_KY if k in p.columns]].rename(columns=TPCP_KY), None
+    g = ts[(ts.che_do == che_do) & (ts.nganh == nganh) & (ts.ve == 1)]
+    ky = [k for k in KY_TEN if k in set(g.ky_han)]
+    z, n = (g.pivot(index="ngay_moc", columns="ky_han", values=v).reindex(index=ngay, columns=ky).rename(columns=KY_TEN) for v in ("ytm", "n_bond"))
+    return z, n
+
+
+def _fig_dia_hinh(z, n, kieu, tuan):
+    """Mat dia hinh (cu o sau -> moi o truoc) hoac ban do nhiet."""
+    ngay, x = z.index, list(range(z.shape[1]))
+    y, c = list(range(len(ngay))), len(ngay) - 1
+    lo, hi = np.nanpercentile(z.values, [5, 95])
+    chu = [["" if pd.isna(v) else f"{d:%d/%m/%Y}<br>{k}: <b>{ui.fmt_vn(v, 2)}%</b>" + (f"<br>{int(n.iat[i, j])} trái phiếu" if n is not None else "")
+            for j, (k, v) in enumerate(h.items())] for i, (d, h) in enumerate(z.iterrows())]
+    mau = dict(colorscale=MAU_YTM, colorbar=dict(orientation="h", thickness=10, len=0.5, x=0.5, xanchor="center", y=-0.02, yanchor="top",
+                                                         ticksuffix="%", outlinewidth=0))
+    thang = [i for i in range(1, len(ngay)) if ngay[i].month != ngay[i - 1].month and ngay[i].month % (6 if tuan else 2) == 1 and i < c * 0.94]
+    moc, nhan = thang + [c], [f"{ngay[i]:%m/%y}" for i in thang] + [f"{ngay[c]:%d/%m/%Y}"]
+    if kieu == "Bản đồ nhiệt":
+        fig = go.Figure(go.Heatmap(x=list(z.columns), y=y, z=z.values, text=chu, hoverinfo="text", zmin=lo, zmax=hi, hoverongaps=False, **mau))
+        fig.update_traces(colorbar_y=-0.09)
+        fig.update_layout(height=600, hovermode="closest", margin=dict(l=6, r=6, t=16, b=70), plot_bgcolor="#d5d9de",
+                          yaxis=dict(tickvals=moc, ticktext=nhan, showgrid=False, range=[-0.5, c + 0.5]), xaxis=dict(range=[-0.5, len(x) - 0.5]))
+        return fig
+    fig = go.Figure(go.Surface(
+        x=x, y=y, z=z.values, text=chu, hoverinfo="text", connectgaps=False, cmin=lo, cmax=hi, showlegend=False,
+        lighting=dict(ambient=0.72, diffuse=0.55, specular=0.06, roughness=0.9),
+        contours=dict(x=dict(show=True, color="#6b3a1c", width=1, start=0, end=len(x) - 1, size=1, highlight=False),
+                      y=dict(show=True, color="#7d4a28", width=1, start=0, end=c, size=4 if tuan else 5), z=dict(highlight=False)), **mau))
+    truoc = int(ngay.get_indexer([ngay[-1] - pd.DateOffset(years=1)], method="nearest")[0])
+    for i, m, ten in ((truoc, "#2a78d6", "12 tháng trước"), (c, ui.TOK["ink"], "Mới nhất")):
+        h = z.iloc[i]
+        fig.add_trace(go.Scatter3d(x=x, y=[i] * len(x), z=[None if pd.isna(v) else v + (hi - lo) * 0.006 for v in h], mode="lines+markers",
+                                   name=f"{ten} ({ngay[i]:%d/%m/%Y})", line=dict(color=m, width=6), marker=dict(size=3, color=m), hoverinfo="skip"))
+    truc = dict(gridcolor=ui.TOK["rule_soft"], zeroline=False, showspikes=False, title=dict(text=""), tickfont=dict(size=11, color=ui.TOK["ink2"]))
+    mat = dict(eye=dict(x=-2.2, y=0, z=0.45)) if kieu == "3D dọc thời gian" else dict(eye=dict(x=1.25, y=-1.9, z=0.95))
+    fig.update_layout(height=640, margin=dict(l=0, r=0, t=8, b=44), legend=dict(orientation="v", x=0.01, y=0.99, yanchor="top", font=dict(size=12)),
+                      scene=dict(aspectmode="manual", aspectratio=dict(x=1.05, y=1.65, z=0.62), dragmode="turntable",
+                                 camera=dict(center=dict(x=0, y=0, z=-0.18), **mat),
+                                 xaxis=dict(truc, tickvals=x, ticktext=list(z.columns)),
+                                 yaxis=dict(truc, autorange="reversed", tickvals=moc, ticktext=nhan),
+                                 zaxis=dict(truc, ticksuffix="%", range=[np.floor(np.nanmin(z.values)), np.ceil(np.nanmax(z.values))])))
+    return fig
+
+
+def _dia_hinh():
+    """The dia hinh 3D theo NGANH (PV2: khong can tung ma)."""
+    if not os.path.exists(dl.REGISTRY["yield_curve_ts"][2]):
+        ui.card_empty("Đường cong theo thời gian", "%/năm", "Chưa có yield_curve_ts.csv — chạy pipeline bonds.", key="yc_ts_none")
+        return
+    ts = dl.load("yield_curve_ts")
+    co = set(ts[ts.ve == 1].nganh)
+    chips = [n for n in [dl._yc().TOAN_TT, dl._yc().TRU_NH] + dl.NGANH_TP if n in co] + [TPCP_TEN]
+    with ui.card("Đường cong theo thời gian", "YTM %/năm", key="yc_ts", controls=False, chips=chips, chip_default="Bất động sản", chip_label="Ngành",
+                 toggles={"Nhịp": ["Từng ngày", "Từng tuần"], "Kiểu": ["3D", "3D dọc thời gian", "Bản đồ nhiệt"]}) as c:
+        tuan = c.toggle["Nhịp"] == "Từng tuần"
+        z, n = _lat_cat(ts, "tuan" if tuan else "ngay", c.chip)
+        if z.empty or not z.shape[1]:
+            c.empty("Ngành này giao dịch quá thưa để vẽ từng ngày. Chọn «Từng tuần».")
+            return
+        with c.body():
+            st.plotly_chart(_fig_dia_hinh(z, n, c.toggle["Kiểu"], tuan), width="stretch", key="fig_yc_ts",
+                            config={"displaylogo": False, "responsive": True, "modeBarButtons": [["toImage"]]})
+            cach = ("Phiên gần nhất tính tới mỗi mốc." if c.chip == TPCP_TEN else
+                    f"Mỗi {'tuần' if tuan else 'ngày'} một đường cong, bình quân theo giá trị lô của giao dịch trong {'30 ngày' if tuan else '5 phiên'} gần nhất. "
+                    f"{'Ô xám' if c.toggle['Kiểu'] == 'Bản đồ nhiệt' else 'Chỗ hở'} là {'tuần' if tuan else 'ngày'} có dưới 3 mã giao dịch.")
+            huong = "Hàng trên cùng là mới nhất." if c.toggle["Kiểu"] == "Bản đồ nhiệt" else (
+                "Cũ bên trái, mới bên phải." if c.toggle["Kiểu"] == "3D dọc thời gian" else "Cũ ở phía sau, mới ở phía trước.") + " Kéo chuột để xoay, lăn để phóng to."
+            ui.note(f"{huong} {cach} Không phụ thuộc các ô chọn ở đầu trang.")
+        z.index.name = "Ngày"
+        c.export(z.round(3), ten=f"Duong cong theo thoi gian {c.chip}")
+
+
 def _duong_cong(ctx):
     ui.callout("Giá giao dịch <b>sàn TPDN riêng lẻ HNX</b> (từ 19/07/2023, giá gộp) → YTM từng giao dịch → đường cong theo ngành tại as-of và 1/3/6/12 tháng "
                "trước. YTM bucket = bình quân gia quyền theo giá trị lô, đã cắt điểm phân tán (1,5·IQR).")
@@ -580,6 +666,8 @@ def _duong_cong(ctx):
                     sub = long[long.nganh == ng]
                     c.chart(_curve_fig(ng), sub.set_index("ngay_moc")[["moc", "ky_han", "ky_han_tb", "n_bond", "ytm", "ytm_median", "spread_bps"]],
                             last=pd.Timestamp(as_of), ten=f"Duong cong {ng}")
+    ui.h2("Đường cong theo thời gian")
+    _dia_hinh()
     ui.h2("Bảng dịch chuyển")
     with ui.card("YTM bình quân gia quyền theo ngành × bucket kỳ hạn", "% và thay đổi (bps) so với các mốc", key="yc_wide", controls=False) as c:
         c.table(wide.set_index(["nganh", "ky_han"]), ten="Dich chuyen duong cong")

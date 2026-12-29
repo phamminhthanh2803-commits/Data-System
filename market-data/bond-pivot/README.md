@@ -182,6 +182,11 @@ thiếu intermediate GlobalSign → script tự ghép `data/raw/ca_bundle_hnx.pe
 | `pull_vsdc_rights.py` | `update` (từ 60 ngày trước; thứ Hai kéo toàn bộ) / `full` | `vsdc_rights.csv`: ngày đăng ký cuối cùng của từng kỳ lãi, gốc, mua lại (VSDC, từ 2023) |
 | `bond_yields.py` | — | `bond_yields.csv`: 1 dòng = 1 mã × 1 ngày có GD: YTM, spread vs TPCP, ngành, độ tin cậy |
 | `yield_curve.py` | `[--as-of D] [--window 30] [--tin-cay cao\|kha\|thap] [--min-bond 3]` | `yield_curve.csv` (long), `yield_curve_wide.csv` (ngành × bucket, cột 0M/1M/3M/6M/12M + thay đổi bps), `yield_curve_fit.csv` (nội suy tại 0.5/1/2/3/5/7/10N), `output/yield_curves/<as_of>_*.png` |
+| `yield_curve_ts.py` | `[--min-bond 3]` | `yield_curve_ts.csv`: mỗi phiên (gom 5 phiên, 12 tháng) và mỗi tuần (gom 30 ngày, từ 08/2023) một đường cong theo ngành; app vẽ địa hình 3D từ các dòng `ve = 1`. Ô thiếu mã để trống, không nội suy |
+
+**Kỳ lãi và YTM** (`ghi_chu` bị loại khỏi đường cong, xem docstring `bond_yields.py`): `thieu_ngay_chot`, `gia_con_gom_lai`,
+`chua_ro_ky_lai` (kỳ lãi đã qua mà VSDC chưa báo trả, giá cũng không rơi: có thể trả gộp), `lai_ky_dau_uu_dai` (lãi kỳ đầu thấp
+hơn TPCP). Thông báo VSDC gộp nhiều kỳ thì lãi các kỳ đó được dồn về ngày trả gộp, tính lại cả quá khứ.
 
 **Nối mã:** `ma_gd` (mã giao dịch, vd VHM12503) → `ma_tp` qua `bond_detail.csv`
 (`ma_tp_giao_dich`), fallback mã trùng; bond mới chưa enrich → `nganh = "Chưa nối mã"`

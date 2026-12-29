@@ -8,6 +8,7 @@ Bat cac loi ma tung buoc rieng le khong thay (exit 0 nhung so sai). Moi dong in 
   4. so lo khop duoc ma chung khoan (thieu nganh_cache.csv -> gan 0)
   5. gia giao dich va loi suat TPCP cu qua MAX_NGAY ngay
   6. ngay dang ky cuoi cung VSDC: trung, cu; YTM co vot len sat ngay tra lai khong (loi da sua 29/12/2026)
+  7. chuoi duong cong yield_curve_ts: trung, tut lai so voi yield_curve
 
 Exit 0 = dat het, 1 = co loi. Usage: python scripts/check_data.py
 """
@@ -27,6 +28,8 @@ PRICES = "data/processed/bond_prices.csv"
 TPCP = "data/processed/tpcp_curve.csv"
 RIGHTS = "data/processed/vsdc_rights.csv"
 YIELDS = "data/processed/bond_yields.csv"
+CURVE = "data/processed/yield_curve.csv"
+CURVE_TS = "data/processed/yield_curve_ts.csv"
 MAX_VOT = 3.0         # diem %: trung vi (YTM - lai suat) 10 ngay cuoi truoc ky lai so voi luc con 30-90 ngay (truoc khi sua: +5,8; sau: -0,6)
 MAX_NGAY = 5          # nghi Tet dai hon: canh bao luc do la binh thuong
 MAX_LO_VUOT = 20      # 29/12/2026: 3 lo (ngoai te / lam tron)
@@ -47,7 +50,7 @@ def vot_ytm():
     gan, xa = [], []
     for r in csv.DictReader(open(YIELDS, encoding="utf-8-sig")):
         if r["ngay"] < tu or r["loai_lai_suat"] != "Cố định" or not r["ytm"] or not r["ky_lai_toi"] \
-                or not 0.1 <= float(r["ttm_nam"]) <= 1 or any(k in r["ghi_chu"] for k in ("outlier", "thieu_ngay_chot", "gia_con_gom_lai")):
+                or not 0.1 <= float(r["ttm_nam"]) <= 1 or any(k in r["ghi_chu"] for k in ("outlier", "thieu_ngay_chot", "gia_con_gom_lai", "chua_ro_ky_lai", "lai_ky_dau_uu_dai")):
             continue
         k = (date.fromisoformat(r["ky_lai_toi"]) - date.fromisoformat(r["ngay"])).days
         (gan if k <= 10 else xa if 30 <= k <= 90 else []).append(float(r["ytm"]) - float(r["lai_suat"]))
@@ -92,6 +95,11 @@ def main():
     kq((date.today() - date.fromisoformat(moi)).days <= MAX_NGAY, "vsdc_rights: ngay dang ky cuoi cung moi nhat %s" % moi)
     v, n1, n2 = vot_ytm()
     kq(v <= MAX_VOT, "YTM sat ky lai cao hon luc xa ky %.1f diem %% (nguong %.0f; %d va %d giao dich)" % (v, MAX_VOT, n1, n2))
+
+    ts = doc_dict(CURVE_TS)
+    kq(len(ts) == len({(r["che_do"], r["ngay_moc"], r["nganh"], r["ky_han"]) for r in ts}), "yield_curve_ts: %d dong, khong trung" % len(ts))
+    a, b = max(r["ngay_moc"] for r in ts), max(r["ngay_moc"] for r in doc_dict(CURVE))
+    kq(a == b, "yield_curve_ts toi %s, yield_curve toi %s" % (a, b))
 
     if loi:
         print("check_data: %d LOI — %s" % (len(loi), "; ".join(loi)))

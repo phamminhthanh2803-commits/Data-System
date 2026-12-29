@@ -47,7 +47,7 @@ def _viec():
         import pages_khac as pk
         yall = dl.bond_yields_prepared("thap")
         if not yall.empty:
-            pk._duong_cong_cache(str(yall.d.max().date()), 30, "kha", 3, dl._mtime(dl.REGISTRY["bond_yields"][2]))
+            pk._duong_cong_cache(str(yall.d.max().date()), 30, "kha", 3, dl.yields_ver())
     v.append(("duong_cong", _duong_cong))
     return v
 

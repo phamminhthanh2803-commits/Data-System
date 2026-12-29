@@ -1532,10 +1532,22 @@ _BOND_SCRIPTS = os.path.join(BOND, "scripts")
 
 
 def _yc():
+    """Module yield_curve; nam ngoai thu muc app nen Streamlit KHONG tu nap lai khi code doi -> reload theo mtime (29/12/2026)."""
     if _BOND_SCRIPTS not in sys.path:
         sys.path.insert(0, _BOND_SCRIPTS)
+    import importlib
     import yield_curve
+    mt = os.path.getmtime(yield_curve.__file__)
+    if getattr(yield_curve, "_mt_nap", None) != mt:
+        yield_curve = importlib.reload(yield_curve)
+        yield_curve._mt_nap = mt
     return yield_curve
+
+
+def yields_ver() -> float:
+    """Khoa cache duong cong: phien ban du lieu + phien ban code yield_curve.py."""
+    f = os.path.join(_BOND_SCRIPTS, "yield_curve.py")
+    return _mtime(REGISTRY["bond_yields"][2]) + (os.path.getmtime(f) if os.path.exists(f) else 0.0)
 
 
 @vcache(show_spinner="Đang nạp lợi suất trái phiếu ...")
@@ -1546,7 +1558,7 @@ def _yields_prepared(mt: float, tin_cay: str) -> pd.DataFrame:
 
 def bond_yields_prepared(tin_cay="kha") -> pd.DataFrame:
     """bond_yields.csv da loc (co YTM, khong outlier, du tin cay) + cot d, w_lo."""
-    return _yields_prepared(_mtime(REGISTRY["bond_yields"][2]), tin_cay)
+    return _yields_prepared(yields_ver(), tin_cay)
 
 
 def duong_cong(as_of, window=30, tin_cay="kha", min_bond=3):

@@ -527,7 +527,7 @@ def _duong_cong(ctx):
     tin_cay = k3.selectbox("Độ tin cậy YTM tối thiểu", ["kha", "cao", "thap"], index=0, key="yc_tc",
                            format_func=lambda v: {"cao": "cao — chỉ lãi cố định", "kha": "cao + kha (mặc định)", "thap": "tất cả"}[v])
     min_bond = k4.number_input("Tối thiểu bond/bucket", 2, 10, 3, key="yc_minb")
-    long, fit, charts, wide = _duong_cong_cache(str(as_of), int(window), tin_cay, int(min_bond), dl._mtime(dl.REGISTRY["bond_yields"][2]))
+    long, fit, charts, wide = _duong_cong_cache(str(as_of), int(window), tin_cay, int(min_bond), dl.yields_ver())
     if long.empty:
         ui.card_empty("Đường cong lợi suất TPDN", "", "Không đủ giao dịch trong cửa sổ đã chọn.", key="yc_none2")
         return

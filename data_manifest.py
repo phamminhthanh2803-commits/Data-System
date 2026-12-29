@@ -6,8 +6,9 @@ Quy uoc Drive:  gdrive:pipeline-data/<hub>/<thu-muc>  lap y cau truc D:\\  (hub 
   - Code (.py/.md/.ps1/.bat/logs) KHONG len Drive (o repo GitHub); Drive chi giu data (CSV/parquet/json/xlsx/pdf...).
   - Moi thu muc co 1 CHU duy nhat duoc ghi toan bo: cloud (GitHub Actions) hoac laptop. Ben kia chi doc, hoac chi ghi
     vai file liet ke ro (cloud_up_include / laptop_up_include) de 2 ben khong ghi de nhau.
-  - bond-pivot (3,5 GB) KHONG len Drive (Drive chi con 6,8 GB): buoc bonds chay o laptop (Run-Local-Mini thu Hai) tren
-    D:\\market-data\\bond-pivot (junction D:\\pipeline-data\\market-data\\bond-pivot -> D:\\market-data\\bond-pivot de app doc).
+  - bond-pivot: cloud la chu (buoc bonds hang ngay, Market AM). Laptop chi keo data/processed ve (APP_FOLDERS, 29/12/2026) vao
+    D:\\market-data\\bond-pivot qua junction D:\\pipeline-data\\market-data\\bond-pivot. File khai tay (config/*, data/spv_parent_map.csv,
+    data/press_arranger.csv) sua o laptop thi PHAI chep len Drive, vi ban tren Drive de len ban trong repo khi cloud chay.
   - cangvu-hcm: laptop la chu (Cang vu TP.HCM chan IP nuoc ngoai); cloud chi ghi 3 file enriched (vessel_enrich.py).
   - market-valuation: cloud la chu; laptop chi ghi valuation-region-master/wide.csv (IDX + Bursa bi Cloudflare chan IP My).
   - port-tracker (09/10/2026): cloud la chu store/ (parquet theo cang vu/thang); 2 duong dan HCM (laptop_only) chi laptop ghi, cloud khong sync.
@@ -216,7 +217,9 @@ APP_FOLDERS = [("market-data/market-valuation", None), ("market-data/index-fetch
                "raw/vn_prop_stocks.csv", "raw/vn_foreign_stocks_*.csv", "reports/**"]),
                ("market-data/transmission-fetcher", None), ("market-data/nso-fetcher", ["nso_master.csv", "nso_monthly_master.csv",
                "nso_catalog.csv", "nso_timeseries.xlsx", "monthly_reports_index.csv"]), ("market-data/macro-fetcher", None),
-               ("market-data/vsdc-accounts", None), ("shipping/VHBS-ConTex", None), ("hah", None),
+               ("market-data/vsdc-accounts", None),
+               ("market-data/bond-pivot", ["data/processed/**"]),   # 29/12/2026: truoc do laptop dung yen tu 12/10 -> app local + Nganh_BDS doc so cu
+               ("shipping/VHBS-ConTex", None), ("hah", None),
                ("shipping/cangvu-haiphong", None), ("shipping/cangvu-hcm", None), ("shipping/cangvu-toanquoc", None),
                ("shipping/vessel-itinerary", None), ("shipping/Alibra-scraper", None), ("shipping/BCTI-scraper", None),
                ("shipping/port-tracker", None), ("bctc/bctc-scan", None)]   # bat-dong-san: khong (laptop la chu, app doc kho goc)

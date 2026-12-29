@@ -210,3 +210,22 @@ median mạnh; đọc kèm `n_bond`. (2) Bond thả nổi dùng lãi phát hành
 lãi tham chiếu đã đổi (chủ yếu ngân hàng/BĐS lớn). (3) Nhiều mã ngân hàng kỳ hạn
 5–10N là bond vốn cấp 2 có quyền mua lại → YTM-to-maturity cao hơn yield-to-call.
 (4) Ngành theo `classify_issuers.py`, "Chưa phân loại" là SPV chưa rõ chủ.
+
+## Sửa 29/12/2026 (sau lượt soát pipeline)
+
+Chạy **hằng ngày trên cloud** (GitHub Actions, Market AM 10:30, bước `bonds`), kéo/đẩy Drive
+`pipeline-data/market-data/bond-pivot`. Laptop không chạy, chỉ nhận `data/processed` mỗi tối
+(task Pipeline Local Mini). Các đoạn nói về Task Scheduler thứ Hai ở trên là lịch cũ.
+
+- **Mua lại bị nhân đôi (20/10 → 29/12/2026):** HNX đổi ngày đăng tin từ `16/10/2026` sang `16/10/2026 10:47`,
+  khóa chống trùng dùng nguyên chuỗi nên nạp lại toàn bộ tin cũ. Khóa nay chỉ dùng phần ngày, thêm số file cho
+  bảng mua lại. Tin mua lại "Hết hiệu lực" (HNX đã thay bằng tin khác) không cộng vào `gt_mua_lai_luy_ke_ty`.
+- **So với tổng của nguồn:** mỗi lần kéo so số dòng với "Tổng số" trên trang HNX (`data/run_log/tong_nguon.json`).
+  Lệch quá 5 dòng thì kéo lại toàn bộ; vẫn lệch thì báo lỗi. Thứ Hai kéo lại toàn bộ TTPH + mua lại.
+- **Phân ngành:** cloud đọc `config/nganh_cache.csv` (bản chép của `D:\bctc\fs-extractor\nganh_cache.csv`, chỉ để trên
+  Drive, không đưa vào repo). Thiếu file thì dừng và giữ bảng cũ. Từ khóa "điện" không còn khớp "Điền".
+- **Báo lỗi:** bước con nào lỗi thì `run_pipeline.py` thoát mã 1 và status-AM ghi FAIL. Bước cuối `check_data.py`
+  soát trùng, lệch nguồn, mua lại > phát hành, số lô có mã CK, độ tươi giá và TPCP. Log ở `data/run_log/` (có trên Drive).
+- **File khai tay** (`config/*`, `data/spv_parent_map.csv`, `data/press_arranger.csv`): sửa ở laptop xong phải chép lên
+  Drive, vì bản trên Drive đè lên bản trong repo khi cloud chạy:
+  `rclone copy D:/market-data/bond-pivot/config gdrive:pipeline-data/market-data/bond-pivot/config`

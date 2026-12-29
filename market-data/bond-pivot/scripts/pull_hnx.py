@@ -5,11 +5,17 @@ Usage:
   python scripts/pull_hnx.py master      # re-pull FULL bond master (68 trang)
   python scripts/pull_hnx.py update      # incremental feed CBTT + registry TTPH
   python scripts/pull_hnx.py feed-full   # rebuild FULL feed (chi khi can)
-  python scripts/pull_hnx.py ttph-full   # rebuild FULL registry (chi khi can)
+  python scripts/pull_hnx.py ttph-full   # rebuild FULL registry TTPH + mua lai (chi khi can)
 
 Khong cache HTML tho — parse thang vao CSV o data/processed/.
+
+29/12/2026: khoa chong trung chi dung PHAN NGAY cua ngay dang tin (tu ~20/10/2026 HNX doi "16/10/2026"
+thanh "16/10/2026 10:47" -> toan bo tin cu bi nap lai, so mua lai nhan doi). Sau moi lan keo, so so dong
+voi "Tong so" nguon cong bo (luu data/run_log/tong_nguon.json); lech -> keo lai toan bo, van lech -> exit 3
+(run_pipeline ghi canh bao nhung chay tiep). Thu Hai keo lai toan bo TTPH + mua lai de cap nhat tin bi huy.
 """
 import csv
+import datetime as dt
 import html as H
 import json
 import math
@@ -24,8 +30,11 @@ MASTER_CSV = "data/processed/bond_master.csv"
 FEED_CSV = "data/processed/feed.csv"
 TTPH_CSV = "data/processed/ttph.csv"
 PAGE_SIZE = 100
+TONG_JSON = "data/run_log/tong_nguon.json"
 STOP_AFTER = 2    # incremental: dung sau N trang lien tiep khong co tin moi
 MAX_PAGES = 200
+DUNG_SAI = 5      # so dong duoc lech so voi "Tong so" nguon (tin dang dung luc dang keo)
+RC_CANH_BAO = 3   # da ghi file nhung so dong khong khop nguon
 
 MASTER_COLS = ["stt", "ma_tp", "tien_te", "to_chuc_phat_hanh", "menh_gia",
                "ky_han", "ky_han_con_lai_ngay", "ngay_phat_hanh", "ngay_dao_han",
@@ -60,6 +69,37 @@ def total_of(frag):
     return int(re.sub(r"[^\d]", "", m.group(1))) if m else 0
 
 
+def ngay10(s):
+    """'16/10/2026 10:47' -> '16/10/2026'."""
+    return s.strip()[:10]
+
+
+def khu_trung(rows, key):
+    """Giu dong dau tien cua moi khoa (file xep moi -> cu nen la ban moi nhat)."""
+    seen, out = set(), []
+    for r in rows:
+        k = key(r)
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
+def ghi_tong(**kv):
+    """Luu tong so dong nguon cong bo -> check_data.py so voi file."""
+    d = {}
+    if os.path.exists(TONG_JSON):
+        try:
+            d = json.load(open(TONG_JSON, encoding="utf-8"))
+        except ValueError:
+            d = {}
+    d.update(kv)
+    d["luc"] = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    os.makedirs(os.path.dirname(TONG_JSON), exist_ok=True)
+    with open(TONG_JSON, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+
+
 def check_api(text, what):
     if text.lstrip().startswith("{"):
         raise RuntimeError("API error (%s): %s" % (what, text[:200]))
@@ -89,12 +129,16 @@ def parse_master(frag):
     return rows, total_of(frag)
 
 
-def cmd_master():
+def keo_master():
+    """-> (rows khong trung ma_tp, tong nguon). Trang rong giua chung thi thu lai 3 lan."""
     sess, token = make_session("/to-chuc-phat-hanh/danh-sach-trai-phieu")
     all_rows, page, total = [], 1, None
-    while True:
-        rows, tot = parse_master(fetch_master_page(sess, token, page))
-        polite_sleep()
+    while page <= MAX_PAGES:
+        for _ in range(3):
+            rows, tot = parse_master(fetch_master_page(sess, token, page))
+            polite_sleep()
+            if rows:
+                break
         if total is None and tot:
             total = tot
             print("bond master total:", total, flush=True)
@@ -102,6 +146,18 @@ def cmd_master():
         if not rows or (total and len(all_rows) >= total):
             break
         page += 1
+    return khu_trung(all_rows, lambda v: v[1]), total or 0
+
+
+def cmd_master():
+    all_rows, total = keo_master()
+    if not total or abs(len(all_rows) - total) > DUNG_SAI:
+        print("! master %d dong, nguon ghi %d -> keo lai" % (len(all_rows), total), flush=True)
+        all_rows, total = keo_master()
+        if not total or abs(len(all_rows) - total) > DUNG_SAI:
+            print("! master van lech (%d / nguon %d) -> GIU BAN CU" % (len(all_rows), total))
+            sys.exit(1)
+    ghi_tong(master=total)
     def _w(f):
         w = csv.writer(f)
         w.writerow(MASTER_COLS)
@@ -162,7 +218,7 @@ def parse_feed(frag):
 
 
 def feed_key(r):
-    return (r["tab"], r["article_id"], r["ngay_dang"], r["tieu_de"][:80])
+    return (r["tab"], r["article_id"], ngay10(r["ngay_dang"]), r["tieu_de"][:80])
 
 
 def cmd_feed_full():
@@ -222,7 +278,7 @@ def parse_ttph(frag):
 
 
 def ttph_key(v):
-    return (v[3], v[1], v[6], v[18])
+    return (v[3], ngay10(v[1]), v[6], v[18])
 
 
 def parse_mualai(frag):
@@ -249,7 +305,8 @@ def parse_mualai(frag):
 
 
 def mualai_key(v):
-    return (v[3], v[14], v[10], v[1])  # ma_tp, ngay_mua_lai, gt_mua_lai, ngay_dang
+    # ma_tp, ngay_mua_lai, gt_mua_lai, ngay_dang, file (tin huy va tin dang lai khac nhau o file)
+    return (v[3], v[14], v[10], ngay10(v[1]), v[17])
 
 
 def _save_mualai(rows):
@@ -261,47 +318,45 @@ def _save_mualai(rows):
     print("mua_lai saved: %d rows" % len(rows))
 
 
-def cmd_mualai_full():
+def keo_registry():
+    """Keo TOAN BO bang TTPH + mua lai (cung 1 response) -> (ttph, mua_lai, tong_ttph, tong_mua_lai)."""
     sess, token = make_session("/to-chuc-phat-hanh/thong-tin-phat-hanh")
-    rows, seen, page, total = [], set(), 1, None
-    while True:
+    tt, ml, tot_tt, tot_ml, page = {}, {}, 0, 0, 1
+    while page <= MAX_PAGES:
         frag = fetch_ttph_page(sess, token, page)
         polite_sleep()
-        prows, tot = parse_mualai(frag)
-        if total is None and tot:
-            total = tot
-            print("mua_lai total:", total, flush=True)
-        fresh = 0
-        for v in prows:
-            if mualai_key(v) in seen:
-                continue
-            seen.add(mualai_key(v)); rows.append(v); fresh += 1
-        print("mua_lai page %d -> %d fresh (cum %d)" % (page, fresh, len(rows)), flush=True)
-        if (total and len(rows) >= total) or fresh == 0:
+        p_tt, t1 = parse_ttph(frag)
+        p_ml, t2 = parse_mualai(frag)
+        tot_tt, tot_ml = tot_tt or t1, tot_ml or t2
+        n0 = len(tt) + len(ml)
+        for v in p_tt:
+            tt.setdefault(ttph_key(v), v)
+        for v in p_ml:
+            ml.setdefault(mualai_key(v), v)
+        if len(tt) + len(ml) == n0 or page * PAGE_SIZE >= max(tot_tt, tot_ml):
             break
         page += 1
-    _save_mualai(rows)
+    print("registry full: %d trang | ttph %d/%d | mua_lai %d/%d" % (
+        page, len(tt), tot_tt, len(ml), tot_ml), flush=True)
+    return list(tt.values()), list(ml.values()), tot_tt, tot_ml
 
 
-def cmd_ttph_full():
-    sess, token = make_session("/to-chuc-phat-hanh/thong-tin-phat-hanh")
-    rows, seen, page, total = [], set(), 1, None
-    while True:
-        prows, tot = parse_ttph(fetch_ttph_page(sess, token, page))
-        polite_sleep()
-        if total is None and tot:
-            total = tot
-            print("ttph total:", total, flush=True)
-        fresh = 0
-        for v in prows:
-            if ttph_key(v) in seen:
-                continue
-            seen.add(ttph_key(v)); rows.append(v); fresh += 1
-        print("ttph page %d -> %d fresh" % (page, fresh), flush=True)
-        if (total and len(rows) >= total) or fresh == 0:
-            break
-        page += 1
-    _save_ttph(rows)
+def dem_feed(rows):
+    return sum(r["tab"] != "tu_so" for r in rows)
+
+
+def lech(n, total):
+    return not total or abs(n - total) > DUNG_SAI
+
+
+def cmd_registry_full():
+    tt, ml, tot_tt, tot_ml = keo_registry()
+    if lech(len(tt), tot_tt) or lech(len(ml), tot_ml):
+        print("! registry thieu dong so voi nguon -> GIU BAN CU")
+        sys.exit(1)
+    ghi_tong(ttph=tot_tt, mua_lai=tot_ml)
+    _save_ttph(tt)
+    _save_mualai(ml)
 
 
 def _save_ttph(rows):
@@ -313,66 +368,101 @@ def _save_ttph(rows):
     print("ttph saved: %d rows" % len(rows))
 
 
-# ---------------- incremental update (hang tuan) ----------------
+# ---------------- incremental update (hang ngay) ----------------
+def gop(existing, prows, key):
+    """Gop 1 trang vao dict existing (khoa -> dong): dong cu duoc thay bang ban moi (tinh trang co the doi). -> so moi."""
+    fresh = 0
+    for r in prows:
+        k = key(r)
+        fresh += k not in existing
+        existing[k] = r
+    return fresh
+
+
+def _dau_truoc(old_keys, d):
+    """Dong moi len dau file, dong cu giu thu tu."""
+    return [v for k, v in d.items() if k not in old_keys] + [v for k, v in d.items() if k in old_keys]
+
+
 def cmd_update():
+    canh_bao = []
     # feed
-    existing = list(csv.DictReader(open(FEED_CSV, encoding="utf-8-sig")))
-    seen = {feed_key(r) for r in existing}
+    raw = list(csv.DictReader(open(FEED_CSV, encoding="utf-8-sig")))
+    feed = {feed_key(r): r for r in reversed(raw)}
+    feed = dict(reversed(list(feed.items())))          # trung khoa: giu dong DAU file (moi nhat)
+    old = set(feed)
+    if len(old) < len(raw):
+        print("feed: bo %d dong trung" % (len(raw) - len(old)), flush=True)
     sess, token = make_session("/to-chuc-phat-hanh/tin-cong-bo")
-    new_rows, page, quiet = [], 1, 0
+    page, quiet, totals = 1, 0, {}
     while page <= MAX_PAGES and quiet < STOP_AFTER:
-        prows, _ = parse_feed(fetch_feed_page(sess, token, page))
+        prows, tot = parse_feed(fetch_feed_page(sess, token, page))
         polite_sleep()
-        fresh = 0
-        for r in prows:
-            if feed_key(r) in seen:
-                continue
-            seen.add(feed_key(r)); new_rows.append(r); fresh += 1
+        totals = totals or tot
+        fresh = gop(feed, prows, feed_key)
         quiet = quiet + 1 if fresh == 0 else 0
         print("feed page %d -> %d new" % (page, fresh), flush=True)
         page += 1
-    if new_rows:
-        _save_feed(new_rows + existing)
-    print("feed: +%d rows (total %d)" % (len(new_rows), len(existing) + len(new_rows)))
+    _save_feed(_dau_truoc(old, feed))
+    # tab tu_so khong co article_id va nguon dang lap (110 dong, 97 khoa) -> khong dem khi so tong
+    n_nguon = sum(v for k, v in totals.items() if FEED_TABS.get(k) != "tu_so")
+    n_file = dem_feed(feed.values())
+    ghi_tong(feed=n_nguon)
+    print("feed: +%d rows (total %d; khong ke tu_so: %d, nguon %d)" % (len(feed) - len(old), len(feed), n_file, n_nguon))
+    if lech(n_file, n_nguon):
+        canh_bao.append("feed %d dong, nguon %d" % (n_file, n_nguon))
 
     # ttph + mua_lai (cung 1 response, 2 bang)
-    raw = list(csv.reader(open(TTPH_CSV, encoding="utf-8-sig")))
-    header, existing = raw[0], raw[1:]
-    seen = {ttph_key(v) for v in existing}
-    ml_existing = []
-    if os.path.exists(MUALAI_CSV):
-        ml_existing = list(csv.reader(open(MUALAI_CSV, encoding="utf-8-sig")))[1:]
-    ml_seen = {mualai_key(v) for v in ml_existing}
+    def doc(path, key):
+        if not os.path.exists(path):
+            return {}, 0
+        rows = list(csv.reader(open(path, encoding="utf-8-sig")))[1:]
+        uniq = khu_trung(rows, key)
+        return {key(v): v for v in uniq}, len(rows) - len(uniq)
+
+    tt, bo_tt = doc(TTPH_CSV, ttph_key)
+    ml, bo_ml = doc(MUALAI_CSV, mualai_key)
+    if bo_tt or bo_ml:
+        print("bo dong trung: ttph %d | mua_lai %d" % (bo_tt, bo_ml), flush=True)
+    old_tt, old_ml = set(tt), set(ml)
     sess, token = make_session("/to-chuc-phat-hanh/thong-tin-phat-hanh")
-    new_rows, ml_new, page, quiet = [], [], 1, 0
+    page, quiet, tot_tt, tot_ml = 1, 0, 0, 0
     while page <= MAX_PAGES and quiet < STOP_AFTER:
         frag = fetch_ttph_page(sess, token, page)
         polite_sleep()
-        prows, _ = parse_ttph(frag)
-        ml_rows, _ = parse_mualai(frag)
-        fresh = 0
-        for v in prows:
-            if ttph_key(v) in seen:
-                continue
-            seen.add(ttph_key(v)); new_rows.append(v); fresh += 1
-        for v in ml_rows:
-            if mualai_key(v) in ml_seen:
-                continue
-            ml_seen.add(mualai_key(v)); ml_new.append(v); fresh += 1
+        prows, t1 = parse_ttph(frag)
+        ml_rows, t2 = parse_mualai(frag)
+        tot_tt, tot_ml = tot_tt or t1, tot_ml or t2
+        fresh = gop(tt, prows, ttph_key) + gop(ml, ml_rows, mualai_key)
         quiet = quiet + 1 if fresh == 0 else 0
         print("ttph page %d -> %d new (ca 2 bang)" % (page, fresh), flush=True)
         page += 1
-    if new_rows:
-        _save_ttph(new_rows + existing)
-    if ml_new:
-        _save_mualai(ml_new + ml_existing)
-    print("ttph: +%d | mua_lai: +%d rows" % (len(new_rows), len(ml_new)))
+    l_tt, l_ml = _dau_truoc(old_tt, tt), _dau_truoc(old_ml, ml)
+    thieu = lech(len(l_tt), tot_tt) or lech(len(l_ml), tot_ml)
+    if thieu or dt.date.today().weekday() == 0:        # thu Hai: lam moi tinh trang (tin bi huy) cua ca bang
+        print("keo lai toan bo registry (%s)" % ("lech so dong voi nguon" if thieu else "dinh ky thu Hai"), flush=True)
+        f_tt, f_ml, t1, t2 = keo_registry()
+        if not (lech(len(f_tt), t1) or lech(len(f_ml), t2)):
+            l_tt, l_ml, tot_tt, tot_ml = f_tt, f_ml, t1, t2
+    _save_ttph(l_tt)
+    _save_mualai(l_ml)
+    ghi_tong(ttph=tot_tt, mua_lai=tot_ml)
+    print("ttph: +%d (total %d, nguon %d) | mua_lai: +%d (total %d, nguon %d)" % (
+        len(set(map(ttph_key, l_tt)) - old_tt), len(l_tt), tot_tt,
+        len(set(map(mualai_key, l_ml)) - old_ml), len(l_ml), tot_ml))
+    if lech(len(l_tt), tot_tt):
+        canh_bao.append("ttph %d dong, nguon %d" % (len(l_tt), tot_tt))
+    if lech(len(l_ml), tot_ml):
+        canh_bao.append("mua_lai %d dong, nguon %d" % (len(l_ml), tot_ml))
+    if canh_bao:
+        print("! LECH SO DONG VOI NGUON: " + "; ".join(canh_bao))
+        sys.exit(RC_CANH_BAO)
 
 
 if __name__ == "__main__":
     cmds = {"master": cmd_master, "update": cmd_update,
-            "feed-full": cmd_feed_full, "ttph-full": cmd_ttph_full,
-            "mualai-full": cmd_mualai_full}
+            "feed-full": cmd_feed_full, "ttph-full": cmd_registry_full,
+            "mualai-full": cmd_registry_full}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         print(__doc__)
         sys.exit(1)

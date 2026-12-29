@@ -131,11 +131,13 @@ def build_credit_events():
 
 
 def load_mualai():
-    """ma_tp -> (tong gt mua lai ty, so dot, ngay gan nhat ISO)."""
+    """ma_tp -> (tong gt mua lai ty, so dot, ngay gan nhat ISO). Bo tin da huy ("Hết hiệu lực")."""
     agg = {}
     if not os.path.exists(MUALAI):
         return agg
     for r in csv.DictReader(open(MUALAI, encoding="utf-8-sig")):
+        if r["tinh_trang"].strip() == "Hết hiệu lực":      # HNX giu ca tin sai da thay bang tin khac
+            continue
         code = r["ma_tp"].strip().upper()
         a = agg.setdefault(code, [0.0, 0, ""])
         a[0] += num(r["gt_mua_lai"]) / 1e9

@@ -33,7 +33,9 @@ from hnx_common import write_file_safe
 MASTER = "data/processed/bond_master.csv"
 SPV_MAP = "data/spv_parent_map.csv"
 OVERRIDES = "config/nganh_overrides.csv"
-LISTED = os.path.join(os.path.normpath(os.environ.get("BCTC_ROOT", "D:/bctc")), "fs-extractor", "nganh_cache.csv")
+# laptop: ban goc o D:/bctc; cloud (khong co D:/bctc): ban chep config/nganh_cache.csv keo tu Drive (khong nam trong repo)
+LISTED_CAND = [os.path.join(os.path.normpath(os.environ.get("BCTC_ROOT", "D:/bctc")), "fs-extractor", "nganh_cache.csv"),
+               "config/nganh_cache.csv"]
 OUT = "data/processed/issuer_industry.csv"
 
 NGANH = ["Ngân hàng", "Bất động sản", "Xây dựng", "Tài chính", "Chứng khoán",
@@ -140,13 +142,30 @@ TU_KHOA = [
 ]
 
 
+# am tiet de nham khi bo dau: chi nhan khi chu goc dung dau nay (hoac viet khong dau).
+# "Khang Điền", "Thảo Điền", "Diên Vĩ" khong phai "điện"
+DUNG_DAU = {"dien": ("điện", "dien")}
+
+
+def khong_dau_tk(ten):
+    """khong_dau() cho buoc TU_KHOA, bo am tiet trung chu nhung khac dau."""
+    s = unicodedata.normalize("NFC", str(ten or "")).lower()
+
+    def giu(m):
+        w = m.group(0)
+        dung = DUNG_DAU.get(khong_dau(w))
+        return w if dung is None or w in dung else ""
+    return khong_dau(re.sub(r"\w+", giu, s))
+
+
 def doc_niem_yet():
     """ten chuan -> (ticker, ten, L1, L2, L4); rieng bang ngan hang de khop gan dung."""
     exact, banks = {}, []
-    if not os.path.exists(LISTED):
-        print("[!] khong thay %s -> bo buoc khop niem yet" % LISTED)
-        return exact, banks
-    for r in csv.DictReader(open(LISTED, encoding="utf-8-sig")):
+    listed = next((p for p in LISTED_CAND if os.path.exists(p)), None)
+    if not listed:
+        # thieu file thi DUNG, khong chay tiep voi nganh sai (10-12/2026 cloud thieu file, 83 to chuc bi doi nganh)
+        raise FileNotFoundError("khong thay nganh_cache.csv (%s) -> khong khop duoc cong ty niem yet" % " | ".join(LISTED_CAND))
+    for r in csv.DictReader(open(listed, encoding="utf-8-sig")):
         v = (r["ticker"], r["ten_cong_ty"], r["nganh_L1"], r["nganh_L2"], r["nganh_L4"])
         k = ten_chuan(r["ten_cong_ty"])
         if len(k) >= 4:
@@ -220,8 +239,9 @@ def phan_loai(ten, exact, banks, overrides, nhom):
         if kw and kw in t:
             return kq(n, "he_sinh_thai", ct="%s — %s" % (g, goc))
 
+    t_tk = khong_dau_tk(ten)
     for n, pat in TU_KHOA:
-        if re.search(pat, t):
+        if re.search(pat, t_tk):
             return kq(n, "tu_khoa")
     return kq(CHUA, "chua")
 

@@ -9,6 +9,7 @@ Input : data/processed/bond_prices.csv      (pull_prices.py)
         data/processed/market_issuance_timeline.csv (nganh, parent_group)
         data/processed/tpcp_curve.csv       (benchmark, pull_tpcp_curve.py)
         data/processed/vsdc_rights.csv      (ngay dang ky cuoi cung tung ky lai, pull_vsdc_rights.py)
+        data/processed/vsdc_coupon.csv      (lai suat that tung ky, pull_vsdc_coupon.py)
 Output: data/processed/bond_yields.csv      (1 dong = 1 ma x 1 ngay co giao dich)
 
 Mo hinh dong tien (gia tren san = GIA THANH TOAN = gia gop/dirty):
@@ -26,15 +27,20 @@ Mo hinh dong tien (gia tren san = GIA THANH TOAN = gia gop/dirty):
                        60 ngay truoc ngay chot cua chinh ma do, trong khi YTM gom lai lech chua bang 1/3
     chua_ro_ky_lai   = ky lai gan nhat da qua ma VSDC khong co thong bao tra: giu neu gia cho thay da tra (YTM sat trung vi truoc
                        do hon so voi khi coi lai con cong don), con lai loai - co the la tra gop chua cong bo (NTJ12601, MAD12602)
-    lai_ky_dau_uu_dai = tha noi / ket hop ma lai ky dau thap hon TPCP cung ky han (MAR12601: 4% cho lo 10 nam 10.196 ty): lai do khong
+    lai_ky_dau_uu_dai = tha noi / ket hop ma lai suat dang dung chua cao hon 1 diem % so voi TPCP cung ky han (MAR12601: 4% cho lo 10 nam 10.196 ty): lai do khong
                        dai dien cho cac ky sau nen YTM tinh ra vo nghia
   LICH TRA LAI: lui tu ngay dao han; neu ky cong bo o VSDC khop lich tien tu ngay phat hanh hon thi dung lich tien
   (VIC12501, VHM12607...: ngay dao han khong tron so ky).
   TRA GOP NHIEU KY (29/12/2026): VSDC cong bo 1 thong bao cho nhieu ky (TOC12502, ATL12501: ky 1 + 2 tra cung ngay 25/06/2026)
   -> don lai cac ky do ve ngay tra gop (gop_ky). Kiem tren gia that: gia khong roi o moc giua, chi roi 2 ky lai o ngay tra gop.
   Truoc day coi ky 1 da tra nen YTM thap con 3-4% trong khi dung la ~9%.
-  Bond tha noi / ket hop: HNX chi cong bo lai suat PHAT HANH (ky dau) -> coupon
-  proxy -> do_tin_cay_ytm = kha. Mot lan khi den han / Khac -> thap.
+  LAI SUAT TUNG KY CUA TRAI PHIEU THA NOI / KET HOP (30/12/2026): HNX chi cong bo lai suat PHAT HANH (dung cho ky dau); cac ky sau
+  lay lai suat THAT tu thong bao tra lai VSDC (vsdc_coupon.csv). Tai moi ngay giao dich dung lai suat cua ky chua ngay do, giu
+  nguyen cho cac ky con lai (khong doan lai suat tham chieu tuong lai). Cot lai_suat_ky = lai suat da dung, ghi_chu:
+    lai_vsdc            = VSDC da cong bo lai suat ky chua ngay giao dich
+    lai_vsdc_ky_truoc   = ky nay VSDC chua cong bo (bao ~2 tuan truoc ngay tra) -> dung lai suat ky gan nhat da cong bo
+    coupon_proxy_ky_dau = da qua ky dau ma chua co thong bao nao -> van la lai suat phat hanh (do_tin_cay_ytm = thap, khong vao duong cong)
+  Con lai do_tin_cay_ytm = kha (lai cac ky sau con doi). Mot lan khi den han / Khac -> thap.
   Outlier (ytm < 0 hoac > 40%, gia < 50% hoac > 250% menh gia) giu lai nhung
   ghi_chu = outlier -> yield_curve.py loai khi dung duong cong.
 """
@@ -57,6 +63,7 @@ TTPH = "data/processed/ttph.csv"
 TIMELINE = "data/processed/market_issuance_timeline.csv"
 TPCP = "data/processed/tpcp_curve.csv"
 RIGHTS = "data/processed/vsdc_rights.csv"
+COUPON = "data/processed/vsdc_coupon.csv"
 OUT = "data/processed/bond_yields.csv"
 
 FIELDS = ["ngay", "ma_gd", "ma_tp", "to_chuc_phat_hanh", "parent_group", "nganh",
@@ -65,7 +72,7 @@ FIELDS = ["ngay", "ma_gd", "ma_tp", "to_chuc_phat_hanh", "parent_group", "nganh"
           "ky_tra_lai_thang", "lai_suat", "ngay_phat_hanh", "ngay_dao_han", "ttm_nam",
           "menh_gia", "kl", "gt_ty", "gia_bq_pct", "gia_cuoi_pct", "ytm", "ytm_gia_cuoi",
           "tpcp_spot", "spread_bps", "mo_hinh_cf", "do_tin_cay_ytm", "ghi_chu",
-          "ky_lai_toi", "ngay_dkcc"]
+          "ky_lai_toi", "ngay_dkcc", "lai_suat_ky"]
 
 YTM_LO, YTM_HI = -0.5, 2.0          # khoang tim nghiem (-50% .. +200%)
 OUT_YTM_LO, OUT_YTM_HI = 0.0, 40.0  # ngoai khoang -> outlier
@@ -73,6 +80,7 @@ OUT_P_LO, OUT_P_HI = 50.0, 250.0
 KHOP_KY = 7                         # ngay: ky cong bo o VSDC trung voi moc lich tinh ra
 LOAI = "outlier|thieu_ngay_chot|gia_con_gom_lai|chua_ro_ky_lai|lai_ky_dau_uu_dai"     # giong yield_curve.LOAI
 VSDC_TU = date(2023, 10, 1)         # thong bao VSDC day du tu day
+UU_DAI = 1.0                        # diem %: lai suat dang dung - TPCP cung ky han; MAR12601 0-0,2, ma thap ke tiep (ngan hang quoc doanh) tu 1,3
 CHOT_XA = 21                        # ngay: 95% ky lai co ngay chot cach ngay tra khong qua 21 ngay
 
 
@@ -145,6 +153,53 @@ def load_rights():
         if r["loai"] == "lai" and r["ngay_dkcc"]:
             out.setdefault(r["ma_gd"], []).append((to_date(r["ngay_dkcc"]), to_date(r["ky_den"]), to_date(r["ky_tu"])))
     return out
+
+
+def load_coupon():
+    """-> ({ma_gd: [(ky_tu, ky_den, ngay_dkcc, lai_suat binh quan ky, [(lai suat, so ngay) tung doan])]},
+           {ma_gd: cac lai suat VSDC da tra (chi dong khop cong thuc)})."""
+    out, khop = {}, {}
+    for r in csv.DictReader(open(COUPON, encoding="utf-8-sig")):
+        if not r["lai_suat"]:
+            continue
+        if r["kiem"] == "khop":
+            khop.setdefault(r["ma_gd"], set()).add(float(r["lai_suat"]))
+        doan = [(float(a), int(n)) for a, n in (x.split("x") for x in r["chi_tiet"].split("|") if x)]
+        out.setdefault(r["ma_gd"], []).append((to_date(r["ky_tu"]), to_date(r["ky_den"]), to_date(r["ngay_dkcc"]), float(r["lai_suat"]), doan))
+    return out, khop
+
+
+def dat_ky(ds, tb, months):
+    """Thong bao khong ghi ky trong tieu de -> suy ky tu lich: ky lai gan nhat trong 45 ngay sau ngay chot. Sap theo ky."""
+    out = []
+    for tu, den, ngay, ls, doan in tb:
+        if not den:
+            sau = [d for d in ds if 0 < (d - ngay).days <= 45]
+            if not sau:
+                continue
+            tu, den = add_months(sau[0], -months), sau[0]
+        out.append((tu, den, ls, doan))
+    return sorted(out, key=lambda x: (x[1], x[0]))
+
+
+def lai_suat_tai(t, tb, ky_dau, coupon):
+    """-> (lai suat tra cho ky chua t, lai suat giu cho cac ky sau, ghi_chu). tb = dat_ky(); ky_dau = ngay tra lai dau tien."""
+    for tu, den, ls, doan in tb:
+        if tu <= t < den:
+            if not doan:
+                return ls, ls, "lai_vsdc"
+            tong, n_ky, qua = 0.0, sum(n for _, n in doan), 0           # lai suat doi giua ky: chi biet toi doan chua t
+            for a, n in doan:
+                if (t - tu).days < qua + n:
+                    return (tong + a * (n_ky - qua)) / n_ky, a, "lai_vsdc"
+                tong, qua = tong + a * n, qua + n
+            return ls, doan[-1][0], "lai_vsdc"
+    truoc = [x for x in tb if x[1] <= t]
+    if truoc:
+        _, _, ls, doan = truoc[-1]
+        a = doan[-1][0] if doan else ls
+        return a, a, "lai_vsdc_ky_truoc"
+    return coupon, coupon, "" if t < ky_dau else "coupon_proxy_ky_dau"
 
 
 def khop_ky(ds, tb):
@@ -344,8 +399,10 @@ def main():
     curves = load_tpcp()
     rights = load_rights()              # thieu file -> dung lai, giu bang cu (pull_vsdc_rights.py full de tao)
 
+    lai_that, ls_tra = load_coupon()
+
     rows, stats = [], {"khong_noi": 0, "bo_qua": 0}
-    cf_cache = {}
+    cf_cache, ls_cache = {}, {}
     for r in px.itertuples(index=False):
         gd = r.ma_gd.upper()
         tp = gd2tp.get(gd) or (gd if gd in mset else None)
@@ -390,6 +447,20 @@ def main():
         ds, cf, model, tin_cay, chot, lech = cf_cache[tp]
         keep = [i for i, d in enumerate(ds) if d > t]
         notes, y_gom, moc, y_don = [], None, None, None
+        noi = loai_ls in ("Thả nổi", "Kết hợp") or any(abs(x - coupon) > 0.05 for x in ls_tra.get(gd, ()))     # HNX ghi co dinh nhung VSDC tra muc khac (TDK12103)
+        ls_t, note_ls = coupon, ""
+        if noi and keep and model.startswith("dinh_ky"):
+            if tp not in ls_cache:
+                ls_cache[tp] = dat_ky(ds, lai_that.get(gd, ()), months)
+            ls_k, ls_t, note_ls = lai_suat_tai(t, ls_cache[tp], ds[0], coupon)
+            cf = cf.copy()
+            cf[-1] -= 100.0                     # cac khoan lai deu ty le voi coupon
+            cf *= ls_t / coupon
+            cf[keep[0]] *= ls_k / ls_t
+            cf[-1] += 100.0
+        elif noi:
+            note_ls = "coupon_proxy_ky_dau"
+        base["lai_suat_ky"] = round(ls_t, 4)
         if keep and model.startswith("dinh_ky"):
             toi = ds[keep[0]]
             qua = ds[keep[0] - 1] if keep[0] else None
@@ -412,8 +483,10 @@ def main():
         y2 = solve_ytm(p_cuoi, tv, cfv) if abs(p_cuoi - p_bq) > 1e-9 else y
         if moc:                                 # neu ky vua qua chua tra: don vao ky toi
             y_don = solve_ytm(p_bq, tv, np.concatenate([[cfv[0] + cf[ds.index(moc)]], cfv[1:]]))
-        if tin_cay == "cao" and (loai_ls in ("Thả nổi", "Kết hợp") or pttl.startswith("Định kỳ - Đầu")):
+        if tin_cay == "cao" and (noi or pttl.startswith("Định kỳ - Đầu")):
             tin_cay = "kha"
+        if note_ls == "coupon_proxy_ky_dau":
+            tin_cay = "thap"
         if pttl == "Khác" and tin_cay == "cao":
             tin_cay = "kha"
         if y is None:
@@ -421,10 +494,10 @@ def main():
         else:
             if not (OUT_YTM_LO <= y * 100 <= OUT_YTM_HI) or not (OUT_P_LO <= p_bq <= OUT_P_HI):
                 notes.append("outlier")
-        if loai_ls in ("Thả nổi", "Kết hợp"):
-            notes.append("coupon_proxy_ky_dau")
+        if note_ls:
+            notes.append(note_ls)
         tp_spot = tpcp_at(curves, r.ngay, ttm)
-        if loai_ls in ("Thả nổi", "Kết hợp") and tp_spot is not None and 0 < coupon < tp_spot:
+        if noi and tp_spot is not None and 0 < ls_t < tp_spot + UU_DAI:
             notes.append("lai_ky_dau_uu_dai")
         rows.append({**base, "ytm": round(y * 100, 4) if y is not None else "",
                      "ytm_gia_cuoi": round(y2 * 100, 4) if y2 is not None else "",
@@ -435,6 +508,8 @@ def main():
                      "_moc": moc, "_cong_don": y_don * 100 if y_don is not None else None})
     n_gom = danh_dau_gom_lai(rows)
     print("ky lai da qua khong co thong bao tra: %d giao dich chua ro da tra hay chua -> loai" % danh_dau_chua_tra(rows))
+    dem = {k: sum(k in r.get("ghi_chu", "").split(";") for r in rows) for k in ("lai_vsdc", "lai_vsdc_ky_truoc", "coupon_proxy_ky_dau")}
+    print("lai suat tha noi / ket hop: %s" % dem)
     n_sau = sum("sau_ngay_chot" in r.get("ghi_chu", "") for r in rows)
     n_thieu = sum("thieu_ngay_chot" in r.get("ghi_chu", "") for r in rows)
     print("ky lai: %d giao dich sau ngay chot (bo ky lai sap tra), trong do %d gia van gom lai; %d thieu ngay chot" % (n_sau, n_gom, n_thieu))

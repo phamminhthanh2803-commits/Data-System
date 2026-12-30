@@ -684,7 +684,9 @@ def _duong_cong(ctx):
     ma = st.selectbox("Mã trái phiếu (sắp theo GTGD 90 ngày)", list(top.index), format_func=lambda m: "%s — %s" % (m, str(ten_ma.get(m, ""))[:60]), key="yc_ma")
     h = yall[yall.ma_gd == ma].sort_values("d").set_index("d")
     info = h.iloc[-1]
-    ui.kpi_strip([("Ngành", str(info.nganh), "", 0), ("Lãi suất PH", f"{ui.fmt_vn(info.lai_suat, 2)}%", "", 0),
+    ls_ky = info.get("lai_suat_ky")         # lai suat ky chua phien gan nhat (VSDC), khac lai suat phat hanh voi trai phieu tha noi / ket hop
+    ls_ky = f"đang tính {ui.fmt_vn(ls_ky, 2)}%" if pd.notna(ls_ky) and abs(ls_ky - info.lai_suat) > 0.005 else ""
+    ui.kpi_strip([("Ngành", str(info.nganh), "", 0), ("Lãi suất PH", f"{ui.fmt_vn(info.lai_suat, 2)}%", ls_ky, 0),
                   ("Đáo hạn", pd.Timestamp(info.ngay_dao_han).strftime("%d/%m/%Y") if pd.notna(info.ngay_dao_han) else "—", "", 0),
                   ("Giá BQ gần nhất", f"{ui.fmt_vn(info.gia_bq_pct, 1)}% MG", "", 0), ("YTM gần nhất", f"{ui.fmt_vn(info.ytm, 2)}%", "", 0),
                   ("Độ tin cậy", str(info.do_tin_cay_ytm), str(info.loai_lai_suat) if pd.notna(info.loai_lai_suat) else "", 0)])
@@ -698,7 +700,8 @@ def _duong_cong(ctx):
         with ui.card(f"{ma} — YTM theo ngày", "%/năm", key="yc_ytm", controls=False) as c:
             c.chart(ui.fig_line(ser[["YTM (%)"]], "%/năm", hover_nd=2, markers=True), ser, ten=f"{ma} YTM", height=300)
     with ui.card(f"{ma} — giao dịch", "300 giao dịch gần nhất", key="yc_bang_ma", controls=False) as c:
-        bang_ma = h[["ma_gd", "kl", "gt_ty", "gia_bq_pct", "gia_cuoi_pct", "ytm", "ytm_gia_cuoi", "tpcp_spot", "spread_bps", "ttm_nam", "mo_hinh_cf", "do_tin_cay_ytm"]].iloc[::-1]
+        bang_ma = h.reindex(columns=["ma_gd", "kl", "gt_ty", "gia_bq_pct", "gia_cuoi_pct", "lai_suat_ky", "ytm", "ytm_gia_cuoi", "tpcp_spot", "spread_bps",
+                                     "ttm_nam", "mo_hinh_cf", "do_tin_cay_ytm"]).iloc[::-1]
         c.table(bang_ma.head(300), ten=f"{ma} giao dich", height=360)
     ui.h2("TPCP benchmark")
     tp = dl.load("tpcp_curve")

@@ -9,6 +9,7 @@ Bat cac loi ma tung buoc rieng le khong thay (exit 0 nhung so sai). Moi dong in 
   5. gia giao dich va loi suat TPCP cu qua MAX_NGAY ngay
   6. ngay dang ky cuoi cung VSDC: trung, cu; YTM co vot len sat ngay tra lai khong (loi da sua 29/12/2026)
   7. chuoi duong cong yield_curve_ts: trung, tut lai so voi yield_curve
+  8. lai suat tung ky VSDC: trung, ty le doc duoc; trai phieu lai co dinh phai khop lai suat phat hanh cua HNX
 
 Exit 0 = dat het, 1 = co loi. Usage: python scripts/check_data.py
 """
@@ -27,10 +28,13 @@ TIMELINE = "data/processed/market_issuance_timeline.csv"
 PRICES = "data/processed/bond_prices.csv"
 TPCP = "data/processed/tpcp_curve.csv"
 RIGHTS = "data/processed/vsdc_rights.csv"
+COUPON = "data/processed/vsdc_coupon.csv"
 YIELDS = "data/processed/bond_yields.csv"
 CURVE = "data/processed/yield_curve.csv"
 CURVE_TS = "data/processed/yield_curve_ts.csv"
 MAX_VOT = 3.0         # diem %: trung vi (YTM - lai suat) 10 ngay cuoi truoc ky lai so voi luc con 30-90 ngay (truoc khi sua: +5,8; sau: -0,6)
+MIN_DOC_LS = 0.95     # ty le thong bao tra lai doc duoc lai suat
+MIN_KHOP_LS = 0.93    # ty le thong bao cua trai phieu lai co dinh trung lai suat phat hanh
 MAX_NGAY = 5          # nghi Tet dai hon: canh bao luc do la binh thuong
 MAX_LO_VUOT = 20      # 29/12/2026: 3 lo (ngoai te / lam tron)
 MIN_LO_CO_MA = 2000   # 29/12/2026: khoang 3.100 lo
@@ -93,6 +97,14 @@ def main():
     kq(len(q) == len({(r["ad_id"], r["ma_gd"], r["ngay_dkcc"]) for r in q}), "vsdc_rights: %d thong bao, khong trung" % len(q))
     moi = max(r["ngay_dkcc"] for r in q)          # VSDC bao truoc ~2 tuan nen luc nao cung co ngay sap toi
     kq((date.today() - date.fromisoformat(moi)).days <= MAX_NGAY, "vsdc_rights: ngay dang ky cuoi cung moi nhat %s" % moi)
+    ls = [r for r in doc_dict(COUPON) if r["kiem"] != "doi_ngay"]
+    kq(len(ls) == len({(r["ad_id"], r["ma_gd"]) for r in ls}), "vsdc_coupon: %d thong bao, khong trung" % len(ls))
+    co = [r for r in ls if r["lai_suat"]]
+    n = sum(r["loai"] == "lai" for r in q)
+    kq(len(co) >= MIN_DOC_LS * len(ls) and len(ls) >= MIN_DOC_LS * n * 0.95, "vsdc_coupon: doc duoc lai suat %d/%d thong bao (vsdc_rights co %d)" % (len(co), len(ls), n))
+    cd = {r["ma_gd"]: float(r["lai_suat"]) for r in doc_dict(YIELDS) if r["loai_lai_suat"] == "Cố định" and r["lai_suat"]}
+    so = [abs(float(r["lai_suat"]) - cd[r["ma_gd"]]) <= 0.05 for r in co if r["ma_gd"] in cd]
+    kq(bool(so) and sum(so) >= MIN_KHOP_LS * len(so), "vsdc_coupon: %d/%d thong bao cua trai phieu lai co dinh trung lai suat phat hanh" % (sum(so), len(so)))
     v, n1, n2 = vot_ytm()
     kq(v <= MAX_VOT, "YTM sat ky lai cao hon luc xa ky %.1f diem %% (nguong %.0f; %d va %d giao dich)" % (v, MAX_VOT, n1, n2))
 

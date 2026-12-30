@@ -180,13 +180,14 @@ thiếu intermediate GlobalSign → script tự ghép `data/raw/ca_bundle_hnx.pe
 | `pull_prices.py` | `update` (20 ngày) / `backfill --from 2023-07-19` | `bond_prices.csv`: ngay, ma_gd, kl, gt, gia_cuoi, gia_bq |
 | `pull_tpcp_curve.py` | `update` (30 ngày) / `backfill` | `tpcp_curve.csv`: ngay, ky_han, ky_han_nam, spot_lien_tuc, par_yield, spot_nam |
 | `pull_vsdc_rights.py` | `update` (từ 60 ngày trước; thứ Hai kéo toàn bộ) / `full` | `vsdc_rights.csv`: ngày đăng ký cuối cùng của từng kỳ lãi, gốc, mua lại (VSDC, từ 2023) |
+| `pull_vsdc_coupon.py` | (chỉ đọc thông báo mới) / `--all` | `vsdc_coupon.csv`: lãi suất thật, số tiền, số ngày từng kỳ theo thông báo VSDC |
 | `bond_yields.py` | — | `bond_yields.csv`: 1 dòng = 1 mã × 1 ngày có GD: YTM, spread vs TPCP, ngành, độ tin cậy |
 | `yield_curve.py` | `[--as-of D] [--window 30] [--tin-cay cao\|kha\|thap] [--min-bond 3]` | `yield_curve.csv` (long), `yield_curve_wide.csv` (ngành × bucket, cột 0M/1M/3M/6M/12M + thay đổi bps), `yield_curve_fit.csv` (nội suy tại 0.5/1/2/3/5/7/10N), `output/yield_curves/<as_of>_*.png` |
 | `yield_curve_ts.py` | `[--min-bond 3]` | `yield_curve_ts.csv`: mỗi phiên (gom 5 phiên, 12 tháng) và mỗi tuần (gom 30 ngày, từ 08/2023) một đường cong theo ngành; app vẽ địa hình 3D từ các dòng `ve = 1`. Ô thiếu mã để trống, không nội suy |
 
 **Kỳ lãi và YTM** (`ghi_chu` bị loại khỏi đường cong, xem docstring `bond_yields.py`): `thieu_ngay_chot`, `gia_con_gom_lai`,
-`chua_ro_ky_lai` (kỳ lãi đã qua mà VSDC chưa báo trả, giá cũng không rơi: có thể trả gộp), `lai_ky_dau_uu_dai` (lãi kỳ đầu thấp
-hơn TPCP). Thông báo VSDC gộp nhiều kỳ thì lãi các kỳ đó được dồn về ngày trả gộp, tính lại cả quá khứ.
+`chua_ro_ky_lai` (kỳ lãi đã qua mà VSDC chưa báo trả, giá cũng không rơi: có thể trả gộp), `lai_ky_dau_uu_dai` (lãi suất
+đang dùng chưa cao hơn TPCP 1 điểm %). Thông báo VSDC gộp nhiều kỳ thì lãi các kỳ đó được dồn về ngày trả gộp, tính lại cả quá khứ.
 
 **Nối mã:** `ma_gd` (mã giao dịch, vd VHM12503) → `ma_tp` qua `bond_detail.csv`
 (`ma_tp_giao_dich`), fallback mã trùng; bond mới chưa enrich → `nganh = "Chưa nối mã"`
@@ -196,7 +197,7 @@ hơn TPCP). Thông báo VSDC gộp nhiều kỳ thì lãi các kỳ đó đượ
 - Trả lãi định kỳ: coupon = mệnh giá × lãi suất × kỳ/12 tại các mốc lùi từ đáo hạn → `mo_hinh_cf = dinh_ky_<k>m`.
 - Trả lãi 1 lần khi đáo hạn (hoặc kỳ trả lãi ≥ kỳ hạn): 1 dòng tiền = mệnh giá × (1 + lãi × số năm từ phát hành), lãi đơn → `lai_don_den_han`.
 - Lãi suất 0 → `zero_coupon`.
-- **`do_tin_cay_ytm`**: `cao` = lãi cố định + trả định kỳ; `kha` = thả nổi/kết hợp (HNX chỉ công bố **lãi suất phát hành**, không có lãi kỳ hiện tại → coupon proxy, ghi chú `coupon_proxy_ky_dau`) hoặc trả đầu kỳ/"Khác"; `thap` = trả 1 lần khi đáo hạn (không rõ lãi đơn/kép, nhiều mã đã trả lãi một phần → YTM sai lệch mạnh ở kỳ hạn ngắn).
+- **`do_tin_cay_ytm`**: `cao` = lãi cố định + trả định kỳ; `kha` = thả nổi/kết hợp (lãi suất từng kỳ lấy từ VSDC, giữ nguyên cho các kỳ sau) hoặc trả đầu kỳ/"Khác"; `thap` = thả nổi/kết hợp chưa có lãi suất thật (`coupon_proxy_ky_dau`), hoặc trả 1 lần khi đáo hạn (không rõ lãi đơn/kép, nhiều mã đã trả lãi một phần → YTM sai lệch mạnh ở kỳ hạn ngắn).
 - Outlier (YTM < 0 hoặc > 40%, giá < 50% hoặc > 250%) giữ dòng, `ghi_chu = outlier`, không dùng dựng đường cong.
 
 **Đường cong:** mỗi mốc (as-of, −1M, −3M, −6M, −12M theo lịch) lấy giao dịch trong
@@ -212,8 +213,8 @@ số GTGD), `ytm_median`, `ytm_min/max`; `spread_bps` gia quyền cùng trọng 
 `--tin-cay cao` để chỉ lấy bond lãi cố định (sạch hơn nhưng thưa).
 
 **Caveat:** (1) thanh khoản mỏng, giá thỏa thuận → nhiễu lớn, bucket ít bond đổi
-median mạnh; đọc kèm `n_bond`. (2) Bond thả nổi dùng lãi phát hành → YTM lệch khi
-lãi tham chiếu đã đổi (chủ yếu ngân hàng/BĐS lớn). (3) Nhiều mã ngân hàng kỳ hạn
+median mạnh; đọc kèm `n_bond`. (2) Bond thả nổi: các kỳ tương lai giữ
+nguyên lãi suất kỳ hiện tại, không dự báo lãi tham chiếu. (3) Nhiều mã ngân hàng kỳ hạn
 5–10N là bond vốn cấp 2 có quyền mua lại → YTM-to-maturity cao hơn yield-to-call.
 (4) Ngành theo `classify_issuers.py`, "Chưa phân loại" là SPV chưa rõ chủ.
 
@@ -243,5 +244,16 @@ Chạy **hằng ngày trên cloud** (GitHub Actions, Market AM 10:30, bước `b
   - `gia_con_gom_lai`: sau ngày chốt nhưng giá vẫn gồm lãi (hai bên tự thỏa thuận) → không đưa vào đường cong.
 - **Lịch trả lãi:** 22 mã có ngày đáo hạn không tròn số kỳ (VIC12501, VHM12607, DPW1230x, TPQ12xxx...) nay tính kỳ lãi tiến từ
   ngày phát hành khi lịch đó khớp thông báo VSDC hơn.
-- **Còn lại:** trái phiếu thả nổi và kết hợp vẫn dùng lãi suất lúc phát hành cho mọi kỳ (`coupon_proxy_ky_dau`). Lãi suất thật
-  từng kỳ có ở trang chi tiết VSDC `https://vsdc.vn/vi/ad/<ad_id>`, chưa kéo.
+- **Lãi suất thật từng kỳ (30/12/2026):** trái phiếu thả nổi / kết hợp trước đây dùng lãi suất lúc phát hành cho mọi kỳ, nay dùng
+  lãi suất VSDC công bố cho kỳ chứa ngày giao dịch và giữ nguyên cho các kỳ còn lại. Nguồn: trang chi tiết
+  `https://vsdc.vn/vi/ad/<ad_id>` (`pull_vsdc_coupon.py` → `vsdc_coupon.csv`, 4.966 thông báo từ 08/2023, mỗi ngày chỉ đọc tin mới).
+  Mỗi dòng được đối chiếu mệnh giá × lãi suất × số ngày / 365 = số tiền trả (cột `kiem`). Cột `lai_suat_ky` trong
+  `bond_yields.csv` là lãi suất đã dùng; `ghi_chu`:
+  - `lai_vsdc`: đã có lãi suất của đúng kỳ đó. `lai_vsdc_ky_truoc`: kỳ này VSDC chưa công bố, dùng kỳ gần nhất đã công bố
+    (số sẽ được tính lại khi có thông báo).
+  - `coupon_proxy_ky_dau`: đã qua kỳ đầu mà chưa có thông báo nào → độ tin cậy `thap`, không đưa vào đường cong.
+  - Mã HNX ghi "cố định" nhưng VSDC trả mức khác (TDK12103, TMS12101, AP132101, AP132202) cũng dùng lãi suất VSDC.
+  - Kiểm: trái phiếu lãi cố định trùng lãi suất HNX ở 98% thông báo; YTM trái phiếu thả nổi so với trái phiếu cố định của cùng
+    tổ chức phát hành, cùng tháng: lệch trung vị 2,41 → 1,06 điểm %.
+  - VSDC chịu không nổi kéo nhiều luồng: vẫn trả mã 200 nhưng trang rỗng, trang "[OOPS!]" hoặc danh sách tin chung. Chỉ kéo 1 luồng
+    có nghỉ và chỉ nhận trang có đúng mã trái phiếu.

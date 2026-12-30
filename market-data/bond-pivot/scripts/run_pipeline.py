@@ -10,7 +10,7 @@ Phan RIENG (lap qua cac firm enabled trong config/firms.json):
  5. snapshot     — output/<firm>/history/ + logs/summary.csv
 Them 10/2026 (sau timeline): bond_prices (gia GD hang ngay san TPDNRL) ->
  tpcp_curve (spot TPCP hnx.vn) -> vsdc_rights (ngay dang ky cuoi cung tung ky lai, VSDC, 29/12/2026)
- -> bond_yields (YTM + spread) -> yield_curve
+ -> vsdc_coupon (lai suat that tung ky, trang chi tiet VSDC, 30/12/2026) -> bond_yields (YTM + spread) -> yield_curve
  (duong cong theo nganh, 5 moc 0/1/3/6/12M + PNG) -> yield_curve_ts (moi phien / moi tuan 1 duong cong, bieu do 3D tren app).
 
 29/12/2026: buoc nao loi (ke ca buoc phu) thi chay het roi EXIT 1 -> status-AM bao FAIL (truoc day van OK);
@@ -126,6 +126,7 @@ def main():
     for name, cmd in [("bond_prices", ["scripts/pull_prices.py", "update"]),
                       ("tpcp_curve", ["scripts/pull_tpcp_curve.py", "update"]),
                       ("vsdc_rights", ["scripts/pull_vsdc_rights.py", "update"]),
+                      ("vsdc_coupon", ["scripts/pull_vsdc_coupon.py"]),
                       ("bond_yields", ["scripts/bond_yields.py"]),
                       ("yield_curve", ["scripts/yield_curve.py"]),
                       ("yield_curve_ts", ["scripts/yield_curve_ts.py"])]:
